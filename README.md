@@ -18,6 +18,14 @@ Node 18+。除 `react` / `react-dom` 外**没有任何运行时依赖**，这是
 
 ---
 
+## 在线 demo
+
+**https://liu221-ops.github.io/content-hub/**
+
+每次合并到 `main` 会自动重新部署（`.github/workflows/deploy.yml`）。CI 会先跑 `tsc --noEmit` 再 build —— **有一处类型错误就不会发布**，所以线上永远是能编译的版本。
+
+---
+
 ## 四个页面
 
 | 侧栏 | 内部 key | 主题 | 干什么 |
