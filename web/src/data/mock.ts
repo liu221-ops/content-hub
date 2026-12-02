@@ -6,13 +6,13 @@ export const TODAY = '2026-12-02';
 export const topics: Topic[] = [
   {
     id: 't1',
-    title: '豆包工作上线 3 个月 ARR 20 亿，第一批用它的人不是白领',
+    title: '某 AI 办公产品上线 3 个月，第一批用它的人不是白领',
     score: 86,
     reason: '同类都在讲参数和跑分，这条讲"谁真的在用它干活"；近 30 天只有 2 条碰过企业侧切口（选题 4、钩子 5）',
     motif: '产品发布',
     layer: '解读',
     sources: [
-      { title: '豆包工作官方发布：三个月 ARR 突破 20 亿', url: 'https://example.com/a1', platform: '公众号' },
+      { title: '某 AI 办公产品官方发布：三个月 ARR 突破 20 亿（演示数据）', url: 'https://example.com/a1', platform: '公众号' },
       { title: '工厂老板用 AI 排产，省了 3 个人', url: 'https://example.com/a2', platform: '抖音' },
       { title: '企业侧 AI 采购的三个变化', url: 'https://example.com/a3', platform: '网页' },
     ],
@@ -151,7 +151,7 @@ export const draftSeeds: Draft[] = [
     topicId: 't1',
     templateId: 'screenshot_opinion',
     titles: [
-      '豆包工作 3 个月 20 亿，用它的人不是白领',
+      '某 AI 办公产品 3 个月做到 20 亿，用它的人不是白领',
       '20 亿 ARR 背后：第一批 AI 用户是厂长',
       'AI 办公真正的客户，不在写字楼里',
     ],
