@@ -1,0 +1,21 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.npm-cache/
+
+# 本地视频样本（演示素材不要提交）
+*.mp4
+*.mov
+
+# 由文档生成的产物
+export/
+*.docx
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 日志
+*.log

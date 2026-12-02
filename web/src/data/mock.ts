@@ -1,0 +1,205 @@
+// 全部 mock 数据。数据按真实 schema 造，改了字段名要同步 types.ts。
+import type { Topic, Template, Draft } from '../types';
+
+export const TODAY = '2026-12-02';
+
+export const topics: Topic[] = [
+  {
+    id: 't1',
+    title: '豆包工作上线 3 个月 ARR 20 亿，第一批用它的人不是白领',
+    score: 86,
+    reason: '同类都在讲参数和跑分，这条讲"谁真的在用它干活"；近 30 天只有 2 条碰过企业侧切口（选题 4、钩子 5）',
+    motif: '产品发布',
+    layer: '解读',
+    sources: [
+      { title: '豆包工作官方发布：三个月 ARR 突破 20 亿', url: 'https://example.com/a1', platform: '公众号' },
+      { title: '工厂老板用 AI 排产，省了 3 个人', url: 'https://example.com/a2', platform: '抖音' },
+      { title: '企业侧 AI 采购的三个变化', url: 'https://example.com/a3', platform: '网页' },
+    ],
+    estMinutes: 35,
+    suggestedTemplate: 'screenshot_opinion',
+    sponsoredRisk: true,
+  },
+  {
+    id: 't2',
+    title: '我把会议录音丢给 AI，让它自己写成周报，省了 40 分钟',
+    score: 78,
+    reason: '需求明确（周一写周报），且能现场录屏给证据；钩子是场景痛点 + 工时账本（选题 3、钩子 4）',
+    motif: '工具实测',
+    layer: '方法',
+    sources: [
+      { title: '周报到底该写什么', url: 'https://example.com/b1', platform: '公众号' },
+      { title: '语音转写工具的实测对比', url: 'https://example.com/b2', platform: 'B站' },
+    ],
+    estMinutes: 40,
+    suggestedTemplate: 'effect_first',
+  },
+  {
+    id: 't3',
+    title: '同一个需求丢给 3 个 AI 编程工具：一个能交付，一个只能演示，一个只能道歉',
+    score: 73,
+    reason: '横向对比自带胜负悬念，首帧可同屏三个结果（钩子 5、结构 4）；但同类横评近 30 天已有 3–5 条，选题压到 4',
+    motif: '横向对比',
+    layer: '方法',
+    sources: [
+      { title: 'AI 编程工具横评：谁能真正交付', url: 'https://example.com/c1', platform: '网页' },
+      { title: '用一个真实需求测四款工具', url: 'https://example.com/c2', platform: 'B站' },
+      { title: '为什么 demo 好看上线就崩', url: 'https://example.com/c3', platform: '小红书' },
+    ],
+    estMinutes: 50,
+    suggestedTemplate: 'single_feature_test',
+  },
+  {
+    id: 't4',
+    title: 'AI 视频的价格战打到 9 块 9，真正被挤掉的是谁',
+    score: 68,
+    reason: '价格数字自带冲击（钩子 4），但属于资讯层，容易被同类账号先发（时效 3、选题 3）',
+    motif: '行业事件',
+    layer: '资讯',
+    sources: [
+      { title: '某厂商宣布视频生成 9.9 元包月', url: 'https://example.com/d1', platform: '公众号' },
+      { title: '创作者怎么选视频工具', url: 'https://example.com/d2', platform: '小红书' },
+    ],
+    estMinutes: 25,
+    suggestedTemplate: 'list_roundup',
+  },
+  {
+    id: 't5',
+    title: '为什么你的 Prompt 越写越长，效果反而越差',
+    score: 61,
+    reason: '反常识断言开场（钩子 4），但观点层已被讲透，近 30 天同切口 ≥5 条（选题 2）',
+    motif: '观点争论',
+    layer: '观点',
+    sources: [
+      { title: '提示词工程的三个误区', url: 'https://example.com/e1', platform: '公众号' },
+      { title: '长 Prompt 为什么失效', url: 'https://example.com/e2', platform: '网页' },
+    ],
+    estMinutes: 30,
+    suggestedTemplate: 'prompt_card',
+  },
+];
+
+export const templates: Template[] = [
+  {
+    id: 'single_feature_test',
+    name: '单功能实测线',
+    desc: '身份点名开场，只跑一个真实任务，回放机器证据，落地实拍',
+    platforms: ['抖音', 'B站'],
+    fields: [
+      { key: 'hook', label: '开头钩子（第一句）', type: 'text', min: 6, max: 20, required: true, hint: '≤12 字最好，不自我介绍' },
+      { key: 'task', label: '要跑的那个任务', type: 'textarea', min: 20, max: 80, required: true, hint: '必须真实、具体、可复现' },
+      { key: 'evidence', label: '机器证据（界面/结果）', type: 'list', required: true, hint: '每行一条，写清楚看什么' },
+      { key: 'pitfall', label: '踩到的坑', type: 'textarea', min: 15, max: 60, required: true, hint: '写在步骤中间，不要放结尾' },
+      { key: 'cta', label: '结尾动作', type: 'text', min: 5, max: 30, required: true },
+    ],
+  },
+  {
+    id: 'list_roundup',
+    name: '清单速览',
+    desc: '数字钩开场，6–8 秒一条，每条一句结论',
+    platforms: ['抖音', '小红书'],
+    fields: [
+      { key: 'hook', label: '数字钩', type: 'text', min: 6, max: 20, required: true, hint: '带一个具体数字' },
+      { key: 'items', label: '条目（每条一句结论）', type: 'list', required: true, hint: '6–9 条，每行一条' },
+      { key: 'ending', label: '收口判断', type: 'text', min: 8, max: 40, required: true },
+    ],
+  },
+  {
+    id: 'prompt_card',
+    name: '提示词卡三段式',
+    desc: '01/02/03 三段，每段一张可截图卡',
+    platforms: ['小红书', '抖音'],
+    fields: [
+      { key: 'hook', label: '开头钩子', type: 'text', min: 6, max: 20, required: true },
+      { key: 'card1', label: '01 卡内容', type: 'textarea', min: 10, max: 60, required: true },
+      { key: 'card2', label: '02 卡内容', type: 'textarea', min: 10, max: 60, required: true },
+      { key: 'card3', label: '03 卡内容', type: 'textarea', min: 10, max: 60, required: true },
+      { key: 'cta', label: '结尾动作', type: 'text', min: 5, max: 30, required: true },
+    ],
+  },
+  {
+    id: 'screenshot_opinion',
+    name: '截图观点片',
+    desc: '每条结论挂一张来源截图，黄字字幕，全静态',
+    platforms: ['抖音', 'B站', '公众号'],
+    fields: [
+      { key: 'hook', label: '开头钩子', type: 'text', min: 6, max: 20, required: true },
+      { key: 'thesis', label: '核心判断（一句话）', type: 'text', min: 10, max: 40, required: true },
+      { key: 'evidence', label: '三条证据（每条都要有来源）', type: 'list', required: true, hint: '格式：结论｜来源链接' },
+      { key: 'counter', label: '反方最强论点', type: 'textarea', min: 20, max: 80, required: true, hint: '不打稻草人' },
+      { key: 'ending', label: '带条件的结论', type: 'text', min: 10, max: 50, required: true },
+    ],
+  },
+  {
+    id: 'effect_first',
+    name: '效果前置 + 工时账本',
+    desc: '先给成品，再报花了多久省了多少，最后拆过程',
+    platforms: ['抖音', '公众号'],
+    fields: [
+      { key: 'result', label: '先给成品（一句话描述）', type: 'text', min: 8, max: 30, required: true },
+      { key: 'numbers', label: '工时账本', type: 'text', min: 8, max: 40, required: true, hint: '原来多久 → 现在多久' },
+      { key: 'steps', label: '过程拆解', type: 'list', required: true, hint: '3–5 步，每行一步' },
+      { key: 'cost', label: '代价与限制', type: 'textarea', min: 15, max: 60, required: true, hint: '诚实写，增加可信度' },
+      { key: 'cta', label: '结尾动作', type: 'text', min: 5, max: 30, required: true },
+    ],
+  },
+];
+
+// 预置的"AI 生成结果"，按 topic+template 返回。只做了前两条的完整体，其余用通用填充。
+export const draftSeeds: Draft[] = [
+  {
+    topicId: 't1',
+    templateId: 'screenshot_opinion',
+    titles: [
+      '豆包工作 3 个月 20 亿，用它的人不是白领',
+      '20 亿 ARR 背后：第一批 AI 用户是厂长',
+      'AI 办公真正的客户，不在写字楼里',
+    ],
+    selectedTitle: 0,
+    blocks: {
+      hook: '20 亿，3 个月，用户不是白领',
+      thesis: '企业侧 AI 的买单人，正在从 IT 部门变成业务老板',
+      evidence:
+        '工厂排产把 3 个人的活压到 1 个人｜https://example.com/a1\n兽医手机自动收数据，不用回办公室录表｜https://example.com/a2\n财务报销从 2 天缩到 4 小时｜https://example.com/a3',
+      counter:
+        '反方会说：这些都是定制项目，不是标准产品，规模化不了。这个反驳有道理——目前公开的案例确实集中在有 IT 能力的中型制造企业，小微商户还用不上。',
+      ending: '如果你在制造业，先看排产；如果在服务业，再等一年',
+    },
+  },
+  {
+    topicId: 't2',
+    templateId: 'effect_first',
+    titles: [
+      '会议录音丢给 AI，周报自己写完了',
+      '周一不再写周报：40 分钟省下来的流程',
+      '我把周报外包给了 AI，代价是 3 分钟检查',
+    ],
+    selectedTitle: 0,
+    blocks: {
+      result: '一段 47 分钟的会议录音，5 分钟后变成一份能发的周报',
+      numbers: '原来 40 分钟 → 现在 5 分钟 + 3 分钟检查',
+      steps:
+        '录屏打开转写工具，直接上传录音\n让模型按"进展/问题/下周计划"三段输出\n人工只改三处：人名、数字、锅的归属',
+      cost: '它会把闲聊也写进去，得手动删；人名经常错，尤其是同音字；如果会议里有多人抢话，转写会串。',
+      cta: '你卡在哪一步，评论区说',
+    },
+  },
+];
+
+export const ipProfile = {
+  domain: 'AI / 科技垂类',
+  audience: '开发者、产品经理、中小企业主',
+  tone: '冷静、给判断、不说废话',
+  banned: ['赋能', '抓手', '闭环', '颠覆', '革命性'],
+};
+
+export const scoreWeights = [
+  { key: 'topic', label: '选题势能', weight: 20 },
+  { key: 'hook', label: '钩子强度', weight: 15 },
+  { key: 'emotion', label: '情绪驱动', weight: 15 },
+  { key: 'structure', label: '结构节奏', weight: 12 },
+  { key: 'fit', label: '定位匹配', weight: 12 },
+  { key: 'timeliness', label: '时效窗口', weight: 10 },
+  { key: 'transfer', label: '可迁移性', weight: 8 },
+  { key: 'cost', label: '成本效率', weight: 8 },
+];
