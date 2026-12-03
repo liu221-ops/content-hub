@@ -1,5 +1,6 @@
 // 全部 mock 数据。数据按真实 schema 造，改了字段名要同步 types.ts。
 import type { Topic, Template, Draft } from '../types';
+import type { Profile } from './entities';
 
 export const TODAY = '2026-12-02';
 
@@ -186,20 +187,12 @@ export const draftSeeds: Draft[] = [
   },
 ];
 
-export const ipProfile = {
+export const ipProfile: Profile = {
   domain: 'AI / 科技垂类',
   audience: '开发者、产品经理、中小企业主',
   tone: '冷静、给判断、不说废话',
   banned: ['赋能', '抓手', '闭环', '颠覆', '革命性'],
+  resources: '一人 + 一台电脑，可录屏，不外拍',
+  durationLimit: 120,
+  weights: { heat: 30, fit: 25, fresh: 20, evidence: 15, cost: 10 },
 };
-
-export const scoreWeights = [
-  { key: 'topic', label: '选题势能', weight: 20 },
-  { key: 'hook', label: '钩子强度', weight: 15 },
-  { key: 'emotion', label: '情绪驱动', weight: 15 },
-  { key: 'structure', label: '结构节奏', weight: 12 },
-  { key: 'fit', label: '定位匹配', weight: 12 },
-  { key: 'timeliness', label: '时效窗口', weight: 10 },
-  { key: 'transfer', label: '可迁移性', weight: 8 },
-  { key: 'cost', label: '成本效率', weight: 8 },
-];
