@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import type { Profile } from '../data/entities';
 import type { Draft, Template, Topic } from '../types';
 import { generateDraft } from '../lib/generate';
 import { draftToMarkdown } from '../lib/export';
 
-export function Editor({ topic, template, onBack }: { topic: Topic; template: Template; onBack: () => void }) {
+export function Editor({ topic, template, profile, onBack }: { topic: Topic; template: Template; profile: Profile; onBack: () => void }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
@@ -22,6 +23,8 @@ export function Editor({ topic, template, onBack }: { topic: Topic; template: Te
     const value = draft.blocks[field.key] ?? '';
     return (field.required && !value.trim()) || (field.max !== undefined && Array.from(value).length > field.max);
   });
+  const draftText = draft ? [draft.titles[draft.selectedTitle], ...Object.values(draft.blocks)].join('\n') : '';
+  const bannedHits = profile.banned.filter((word) => word && draftText.includes(word));
   function updateBlock(key: string, value: string) { setDraft((current) => current && ({ ...current, blocks: { ...current.blocks, [key]: value } })); }
   async function exportDraft() {
     if (!draft || hasError) return;
@@ -62,7 +65,8 @@ export function Editor({ topic, template, onBack }: { topic: Topic; template: Te
             </div>;
           })}
         </div>
-        <div className="rounded-md border border-line bg-[#fafafa] px-4 py-3 text-[12px] text-muted"><span className="font-medium text-ink">平台约束</span><div>抖音标题 ≤30 字 · 话题 ≤5 个 · 不引流、不写海外模型名</div></div>
+        {bannedHits.length > 0 && <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-[12px] text-amber-800"><span className="font-medium">命中账号禁忌词：</span>{bannedHits.join('、')}。可在「账号设置」里调整禁忌词。</div>}
+        <div className="rounded-md border border-line bg-[#fafafa] px-4 py-3 text-[12px] text-muted"><span className="font-medium text-ink">平台约束</span><div>抖音标题 ≤30 字 · 话题 ≤5 个 · 不引流、不写海外模型名</div><div className="mt-1">账号语气：{profile.tone} · 资源：{profile.resources || '未填写'}</div></div>
       </div>
       <div className="min-w-0 lg:col-span-4"><div className="section-panel lg:sticky lg:top-5"><div className="mb-3 border-b border-line pb-3"><h2 className="section-heading">实时预览</h2><p className="mt-0.5 text-[11px] text-muted">选择标题后，右侧同步显示最终稿</p></div>
         <fieldset disabled={!draft || loading} className="mb-5 space-y-2"><legend className="mb-2 text-[12px] font-medium">标题版本 <span className="font-normal text-muted">（抖音建议 ≤30 字）</span></legend>{draft?.titles.map((title, index) => <label key={index} className={`flex cursor-pointer items-start gap-2 rounded border p-2 text-[12px] ${draft.selectedTitle === index ? 'border-brand bg-blue-50' : 'border-line'}`}><input type="radio" name="draft-title" className="mt-0.5 accent-brand" checked={draft.selectedTitle === index} onChange={() => setDraft((current) => current && ({ ...current, selectedTitle: index }))} /><span>{title} <span className={Array.from(title).length > 30 ? 'text-red-600' : 'text-muted'}>({Array.from(title).length}/30)</span></span></label>)}</fieldset>

@@ -1,0 +1,87 @@
+// 工作区状态：优先读写本地 Node 服务（server/data.json），
+// 服务没启动时降级到 localStorage，保证页面仍可用。
+import { clusterSeeds, materialSeeds } from '../data/entities';
+import type { AppState } from '../data/entities';
+import { ipProfile } from '../data/mock';
+import { works as seedWorks } from '../data/works';
+
+const LOCAL_KEY = 'content-hub:v1:app-state';
+
+export const defaultState: AppState = {
+  profile: {
+    ...ipProfile,
+    banned: [...ipProfile.banned],
+    weights: { ...ipProfile.weights },
+  },
+  materials: materialSeeds.map((material) => ({ ...material, metrics: { ...material.metrics } })),
+  workCards: seedWorks,
+  clusters: clusterSeeds,
+  decisions: [],
+};
+
+function readLocal(): AppState | null {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_KEY);
+    return raw ? normalize(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocal(state: AppState) {
+  try {
+    window.localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
+  } catch {
+    // 忽略：写不进去就只依赖本地服务
+  }
+}
+
+function normalize(input: unknown): AppState {
+  const raw = (input ?? {}) as Partial<AppState>;
+  const profile = (raw.profile ?? {}) as Partial<AppState['profile']>;
+  return {
+    profile: {
+      ...defaultState.profile,
+      ...profile,
+      banned: Array.isArray(profile.banned) ? profile.banned : [...defaultState.profile.banned],
+      weights: { ...defaultState.profile.weights, ...(profile.weights ?? {}) },
+    },
+    materials: Array.isArray(raw.materials) ? raw.materials : defaultState.materials,
+    workCards: Array.isArray(raw.workCards) ? raw.workCards : defaultState.workCards,
+    clusters: Array.isArray(raw.clusters) ? raw.clusters : defaultState.clusters,
+    decisions: Array.isArray(raw.decisions) ? raw.decisions : [],
+  };
+}
+
+export type LoadResult = { state: AppState; backend: boolean };
+
+/** 读取工作区：优先本地文件，失败则用浏览器备份 / 种子数据 */
+export async function loadState(): Promise<LoadResult> {
+  try {
+    const response = await fetch('/api/state', { headers: { Accept: 'application/json' } });
+    if (response.ok) {
+      const payload = await response.json();
+      if (payload?.state) return { state: normalize(payload.state), backend: true };
+      // 服务在，但还没有 data.json：先落到浏览器备份，稍后会自动写入文件
+      return { state: readLocal() ?? defaultState, backend: true };
+    }
+  } catch {
+    // 服务未启动，走本地备份
+  }
+  return { state: readLocal() ?? defaultState, backend: false };
+}
+
+/** 保存工作区：写本地文件，同时留一份浏览器备份 */
+export async function saveState(state: AppState): Promise<boolean> {
+  writeLocal(state);
+  try {
+    const response = await fetch('/api/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}

@@ -1,0 +1,701 @@
+// 本地数据服务：零 npm 依赖，只用 Node 自带模块。
+// - GET  /api/state  读取本地 data.json（首次运行返回 null，由前端写入种子数据）
+// - PUT  /api/state  原子写入整个工作区状态
+// - POST /api/parse  从链接抓取标题/作者/发布时间/互动指标（能抓到的平台才抓）
+// - 其余路径在 dist 存在时按静态文件返回
+import http from 'node:http';
+import { createReadStream, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import dns from 'node:dns/promises';
+import net from 'node:net';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const webRoot = path.resolve(here, '..');
+const distRoot = path.join(webRoot, 'dist');
+const dataFile = path.join(here, 'data.json');
+const PORT = Number(process.env.PORT || 8787);
+const MAX_BODY = 4 * 1024 * 1024;
+
+const UA_DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+const UA_MOBILE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+const EMPTY_METRICS = { views: 0, likes: 0, comments: 0, shares: 0 };
+
+function sendJson(res, status, payload) {
+  const body = payload === null ? '' : JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        reject(new Error('请求体过大'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+function readState() {
+  try {
+    const parsed = JSON.parse(readFileSync(dataFile, 'utf8'));
+    return parsed?.state ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeState(state) {
+  const tmp = `${dataFile}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ state, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
+  renameSync(tmp, dataFile);
+}
+
+/* ---------------- 抓取 ---------------- */
+
+function decodeEntities(value) {
+  return String(value)
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&');
+}
+
+function readMeta(html) {
+  const map = {};
+  for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+    const key = /(?:property|name)\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    const content = /content\s*=\s*"([^"]*)"|content\s*=\s*'([^']*)'/i.exec(tag);
+    const value = content ? (content[1] ?? content[2]) : '';
+    if (key && value && !map[key.toLowerCase()]) map[key.toLowerCase()] = decodeEntities(value).trim();
+  }
+  return map;
+}
+
+function extractTitleTag(html) {
+  const raw = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
+  return raw ? decodeEntities(raw).trim() : '';
+}
+
+function cleanTitle(value) {
+  return String(value)
+    .replace(/\s*[-_|–—]\s*(哔哩哔哩[^-_|–—]*|bilibili[^-_|–—]*|抖音[^-_|–—]*|小红书[^-_|–—]*|微信公众号[^-_|–—]*)$/i, '')
+    .replace(/^["'“”]+|["'“”]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+function toDate(value) {
+  if (!value) return '';
+  const text = String(value).trim();
+  if (/^\d{10}$/.test(text)) return new Date(Number(text) * 1000).toISOString().slice(0, 10);
+  if (/^\d{13}$/.test(text)) return new Date(Number(text)).toISOString().slice(0, 10);
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(text);
+  if (match) return match[1];
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+}
+
+function platformOf(value) {
+  try {
+    const host = new URL(value).hostname.replace(/^www\./i, '').toLowerCase();
+    if (host.endsWith('douyin.com') || host.endsWith('iesdouyin.com')) return '抖音';
+    if (host.endsWith('xiaohongshu.com') || host.endsWith('xhslink.com')) return '小红书';
+    if (host.endsWith('bilibili.com') || host.endsWith('b23.tv')) return 'B站';
+    if (host.endsWith('weixin.qq.com')) return '公众号';
+    return '网页';
+  } catch {
+    return '网页';
+  }
+}
+
+function isPrivateAddress(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    return false;
+  }
+  if (net.isIPv6(ip)) {
+    return ip === '::1' || /^f[cd]/i.test(ip) || /^fe80:/i.test(ip);
+  }
+  return false;
+}
+
+async function assertPublicUrl(raw) {
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('链接格式不正确');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('只支持 http/https 链接');
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (!host) throw new Error('链接缺少域名');
+  if (net.isIP(host)) {
+    if (isPrivateAddress(host)) throw new Error('不允许访问内网地址');
+    return url;
+  }
+  if (/^(localhost|.*\.local|.*\.internal)$/i.test(host)) throw new Error('不允许访问本机或内网地址');
+  const records = await Promise.race([
+    dns.lookup(host, { all: true, verbatim: true }),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('域名解析超时')), 4000)),
+  ]);
+  if (!records.length) throw new Error('域名解析失败');
+  if (records.some((record) => isPrivateAddress(record.address))) throw new Error('不允许访问内网地址');
+  return url;
+}
+
+async function fetchText(url, { ua = UA_DESKTOP, headers = {}, timeout = 9000, maxBytes = 1_500_000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(url, {
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: {
+        'User-Agent': ua,
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+        Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+        ...headers,
+      },
+    });
+    const type = response.headers.get('content-type') || '';
+    let text = '';
+    if (/text\/html|text\/plain|xhtml/i.test(type) && response.body) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let total = 0;
+      while (total < maxBytes) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        text += decoder.decode(value, { stream: true });
+      }
+      text += decoder.decode();
+      reader.cancel().catch(() => {});
+    }
+    return { status: response.status, finalUrl: response.url || url, text, type };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function parseBilibili(rawUrl) {
+  const result = {
+    ok: true,
+    url: rawUrl,
+    platform: 'B站',
+    title: '',
+    author: '',
+    publishedAt: '',
+    metrics: { ...EMPTY_METRICS },
+    fetched: false,
+    reason: '',
+  };
+  let page = null;
+  try {
+    page = await fetchText(rawUrl, { ua: UA_MOBILE, maxBytes: 600_000 });
+  } catch {
+    // 短链展开失败时继续尝试直接解析 BV 号
+  }
+  if (page) {
+    result.url = page.finalUrl;
+    const meta = readMeta(page.text);
+    result.title = cleanTitle(meta['og:title'] || extractTitleTag(page.text) || '');
+    result.author = meta['author'] || '';
+    result.publishedAt = toDate(meta['article:published_time'] || meta['datepublished']);
+    if (result.title) result.fetched = true;
+  }
+  const bv = /(BV[0-9A-Za-z]{10})/.exec(result.url)?.[1] || /(BV[0-9A-Za-z]{10})/.exec(rawUrl)?.[1];
+  if (!bv) {
+    result.reason = '没有识别到 BV 号，只能识别平台';
+    return result;
+  }
+  try {
+    const response = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${bv}`, {
+      headers: { 'User-Agent': UA_DESKTOP, Referer: 'https://www.bilibili.com/' },
+      signal: AbortSignal.timeout(8000),
+    });
+    const json = await response.json();
+    if (json?.code === 0 && json.data) {
+      const data = json.data;
+      result.title = data.title ? cleanTitle(data.title) : result.title;
+      result.author = data.owner?.name || result.author;
+      result.publishedAt = data.pubdate ? toDate(data.pubdate) : result.publishedAt;
+      result.metrics = {
+        views: Number(data.stat?.view) || 0,
+        likes: Number(data.stat?.like) || 0,
+        comments: Number(data.stat?.reply) || 0,
+        shares: Number(data.stat?.share) || 0,
+      };
+      result.fetched = true;
+      result.reason = '来自 B 站公开接口';
+      return result;
+    }
+    result.reason = json?.message ? `B 站接口返回：${json.message}` : 'B 站接口没有返回数据';
+  } catch {
+    result.reason = result.fetched ? '页面可读，但公开接口请求失败' : 'B 站接口请求失败';
+  }
+  return result;
+}
+
+/* 抖音匿名 HTTP 接口会被风控（ArgusSecurityPlugin），改用本机 Chrome/Edge 无头浏览器
+   打开视频页，让页面自己带上完整签名去请求 aweme/detail，再从执行上下文里取回 JSON。 */
+const BROWSER_CANDIDATES = [
+  process.env.DOUYIN_BROWSER,
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe') : '',
+].filter(Boolean);
+
+function findBrowser() {
+  return BROWSER_CANDIDATES.find((candidate) => {
+    try {
+      return existsSync(candidate);
+    } catch {
+      return false;
+    }
+  }) || '';
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function douyinIdOf(value) {
+  const text = String(value || '');
+  return /\/video\/(\d{15,})/.exec(text)?.[1]
+    || /[?&]modal_id=(\d{15,})/.exec(text)?.[1]
+    || /\/share\/video\/(\d{15,})/.exec(text)?.[1]
+    || /item_ids=(\d{15,})/.exec(text)?.[1]
+    || '';
+}
+
+async function waitForDevtoolsPort(profileDir, timeout = 8000) {
+  const file = path.join(profileDir, 'DevToolsActivePort');
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    try {
+      const port = Number(readFileSync(file, 'utf8').split('\n')[0]);
+      if (port) return port;
+    } catch {
+      // 文件还没生成
+    }
+    await sleep(120);
+  }
+  throw new Error('浏览器没有启动调试端口');
+}
+
+async function connectCdp(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  let seq = 0;
+  const pending = new Map();
+  ws.onmessage = (event) => {
+    let message;
+    try {
+      message = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    const resolver = pending.get(message.id);
+    if (resolver) {
+      pending.delete(message.id);
+      resolver(message);
+    }
+  };
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = () => reject(new Error('浏览器调试连接失败'));
+  });
+  return {
+    send(method, params = {}, sessionId) {
+      const id = ++seq;
+      const payload = { id, method, params };
+      if (sessionId) payload.sessionId = sessionId;
+      ws.send(JSON.stringify(payload));
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error('浏览器响应超时'));
+        }, 25000);
+        pending.set(id, (message) => {
+          clearTimeout(timer);
+          if (message.error) reject(new Error(message.error.message || '浏览器调试错误'));
+          else resolve(message.result);
+        });
+      });
+    },
+    close() {
+      try {
+        ws.close();
+      } catch {
+        // 忽略关闭异常
+      }
+    },
+  };
+}
+
+async function fetchDouyinDetail(id) {
+  if (typeof WebSocket === 'undefined') return { ok: false, reason: 'Node 版本过低，缺少 WebSocket' };
+  const browser = findBrowser();
+  if (!browser) return { ok: false, reason: '本机没找到 Chrome 或 Edge' };
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), 'content-hub-dy-'));
+  const child = spawn(browser, [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-blink-features=AutomationControlled',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${profileDir}`,
+    'about:blank',
+  ], { stdio: 'ignore', windowsHide: true });
+  let cdp = null;
+  try {
+    const port = await waitForDevtoolsPort(profileDir);
+    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    cdp = await connectCdp(version.webSocketDebuggerUrl);
+    const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+    await cdp.send('Page.enable', {}, sessionId);
+    await cdp.send('Page.navigate', { url: `https://www.douyin.com/video/${id}` }, sessionId);
+    await sleep(2600);
+    const expression = `(async () => {
+      const url = 'https://www.douyin.com/aweme/v1/web/aweme/detail/?aweme_id=${id}&device_platform=webapp&aid=6383';
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        try {
+          const response = await fetch(url, { credentials: 'include' });
+          if (response.status === 200) {
+            const text = await response.text();
+            if (text.includes('aweme_detail')) return text;
+          }
+        } catch {}
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+      return '';
+    })()`;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const { result } = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId);
+        const text = result?.value;
+        if (text) {
+          const json = JSON.parse(text);
+          if (json?.aweme_detail) return { ok: true, detail: json.aweme_detail };
+        }
+      } catch {
+        // 页面跳转时执行上下文会被销毁，下一轮重试
+      }
+      await sleep(1000);
+    }
+    return { ok: false, reason: '页面没有返回作品详情' };
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : '无头浏览器读取失败' };
+  } finally {
+    cdp?.close();
+    try {
+      child.kill();
+    } catch {
+      // 忽略结束失败
+    }
+    await sleep(150);
+    try {
+      rmSync(profileDir, { recursive: true, force: true, maxRetries: 2, retryDelay: 200 });
+    } catch {
+      // 临时目录被占用时留给系统清理
+    }
+  }
+}
+
+function applyDouyinDetail(result, detail) {
+  const desc = String(detail.desc || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean) || '';
+  // 标题末尾常跟一串话题标签，入库时去掉，保留正文
+  const plain = desc.replace(/(\s*#[^\s#]+)+\s*$/, '').trim();
+  result.title = cleanTitle(plain) || result.title;
+  result.author = detail.author?.nickname || result.author;
+  result.publishedAt = toDate(detail.create_time) || result.publishedAt;
+  const stats = detail.statistics || {};
+  result.metrics = {
+    views: Number(stats.play_count) || 0,
+    likes: Number(stats.digg_count) || 0,
+    comments: Number(stats.comment_count) || 0,
+    shares: Number(stats.share_count) || 0,
+  };
+  result.fetched = Boolean(result.title || result.author);
+  result.reason = result.metrics.views > 0
+    ? '来自抖音网页详情接口'
+    : '已抓取标题、作者、点赞、评论、转发；抖音不公开播放量（仅作者在创作者中心可见）';
+}
+
+async function parseDouyin(rawUrl) {
+  const result = {
+    ok: true,
+    url: rawUrl,
+    platform: '抖音',
+    title: '',
+    author: '',
+    publishedAt: '',
+    metrics: { ...EMPTY_METRICS },
+    fetched: false,
+    reason: '',
+  };
+  let id = douyinIdOf(rawUrl);
+  let browserError = '';
+  if (id) {
+    const viaBrowser = await fetchDouyinDetail(id);
+    if (viaBrowser.ok) {
+      applyDouyinDetail(result, viaBrowser.detail);
+      return result;
+    }
+    browserError = viaBrowser.reason;
+  }
+  let page = null;
+  try {
+    page = await fetchText(rawUrl, { ua: UA_MOBILE, maxBytes: 700_000 });
+  } catch {
+    // 抓取失败也不影响识别平台
+  }
+  if (page) {
+    result.url = page.finalUrl;
+    if (!id) id = douyinIdOf(page.finalUrl) || douyinIdOf(rawUrl);
+    const meta = readMeta(page.text);
+    // 分享页的 meta 只公开「发布日期 + 点赞数」，且可能是兜底文案
+    const match = /于(\d{8})发布在抖音[，,]?\s*已经收获了(\d+)个喜欢/.exec(meta['description'] || '');
+    if (match) {
+      result.publishedAt = `${match[1].slice(0, 4)}-${match[1].slice(4, 6)}-${match[1].slice(6, 8)}`;
+      result.metrics.likes = Number(match[2]) || 0;
+    }
+  }
+  // 短链要展开后才知道作品 ID，这时候再补一次无头浏览器
+  if (id && !browserError) {
+    const viaBrowser = await fetchDouyinDetail(id);
+    if (viaBrowser.ok) {
+      applyDouyinDetail(result, viaBrowser.detail);
+      return result;
+    }
+    browserError = viaBrowser.reason;
+  }
+  if (browserError) {
+    result.reason = `抖音匿名接口被风控，无头浏览器也没读到详情（${browserError}）${id ? `，作品 ID ${id}` : ''}；请手动补全`;
+  } else if (result.publishedAt || result.metrics.likes) {
+    result.reason = `抖音匿名页只公开了发布时间和点赞数${id ? `（作品 ID ${id}）` : ''}；请手动补全标题、作者和播放量`;
+  } else {
+    result.reason = `抖音匿名页不返回标题、作者与播放量${id ? `（作品 ID ${id}）` : ''}；请粘贴分享文案或手动补全`;
+  }
+  return result;
+}
+
+async function parseGeneric(rawUrl) {
+  const result = {
+    ok: true,
+    url: rawUrl,
+    platform: platformOf(rawUrl),
+    title: '',
+    author: '',
+    publishedAt: '',
+    metrics: { ...EMPTY_METRICS },
+    fetched: false,
+    reason: '',
+  };
+  let page;
+  try {
+    page = await fetchText(rawUrl);
+  } catch (error) {
+    result.reason = error?.name === 'AbortError' ? '抓取超时（9 秒）' : '抓取失败，目标站点可能拒绝访问';
+    return result;
+  }
+  result.url = page.finalUrl;
+  if (page.status >= 400) {
+    result.reason = `目标站点返回 ${page.status}，没有可读取的内容`;
+    return result;
+  }
+  const meta = readMeta(page.text || '');
+  result.title = cleanTitle(meta['og:title'] || meta['twitter:title'] || extractTitleTag(page.text || ''));
+  result.author = meta['author'] || meta['article:author'] || meta['og:article:author'] || '';
+  result.publishedAt = toDate(
+    meta['article:published_time'] || meta['og:published_time'] || meta['datepublished'] || meta['publishdate'] || meta['date'],
+  );
+  const siteName = meta['og:site_name'] || '';
+  result.fetched = Boolean(result.title);
+  result.reason = result.fetched
+    ? `已从页面元数据读取${siteName ? `（${siteName}）` : ''}`
+    : '该页面没有可读取的标题元数据，只能识别平台';
+  if (result.platform === '小红书' && !result.fetched) {
+    result.reason = '小红书页面需要登录态，匿名抓不到标题；请手动补全';
+  }
+  return result;
+}
+
+/* ---------------- 静态文件 ---------------- */
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+};
+
+function serveStatic(pathname, res) {
+  if (!existsSync(distRoot)) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('前端尚未构建：开发时请用 npm run dev，生产预览先 npm run build。');
+    return;
+  }
+  const decoded = decodeURIComponent(pathname);
+  let filePath = path.normalize(path.join(distRoot, decoded));
+  if (filePath !== distRoot && !filePath.startsWith(distRoot + path.sep)) {
+    res.writeHead(403);
+    res.end();
+    return;
+  }
+  if (!existsSync(filePath) || statSync(filePath).isDirectory()) filePath = path.join(distRoot, 'index.html');
+  if (!existsSync(filePath)) {
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+  res.writeHead(200, {
+    'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
+    'Cache-Control': path.basename(filePath) === 'index.html' ? 'no-store' : 'public, max-age=3600',
+  });
+  createReadStream(filePath).pipe(res);
+}
+
+/* ---------------- 服务 ---------------- */
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    const pathname = url.pathname;
+
+    if (pathname.startsWith('/api/')) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,PUT,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      if (pathname === '/api/state' && req.method === 'GET') {
+        sendJson(res, 200, { state: readState() });
+        return;
+      }
+
+      if (pathname === '/api/state' && req.method === 'PUT') {
+        let payload;
+        try {
+          payload = JSON.parse(await readBody(req));
+        } catch {
+          sendJson(res, 400, { error: '请求体不是合法 JSON' });
+          return;
+        }
+        const state = payload?.state;
+        if (!state || typeof state !== 'object' || Array.isArray(state)) {
+          sendJson(res, 400, { error: 'state 必须是一个对象' });
+          return;
+        }
+        writeState(state);
+        sendJson(res, 200, { ok: true, updatedAt: new Date().toISOString() });
+        return;
+      }
+
+      if (pathname === '/api/parse' && req.method === 'POST') {
+        let payload;
+        try {
+          payload = JSON.parse(await readBody(req));
+        } catch {
+          sendJson(res, 400, { error: '请求体不是合法 JSON' });
+          return;
+        }
+        const input = String(payload?.url || '').trim();
+        const extracted = /https?:\/\/[^\s，。；、'"）)】]+/i.exec(input)?.[0] || input;
+        if (!extracted) {
+          sendJson(res, 400, { error: '缺少链接' });
+          return;
+        }
+        try {
+          await assertPublicUrl(extracted);
+        } catch (error) {
+          sendJson(res, 400, { error: error instanceof Error ? error.message : '链接不可访问' });
+          return;
+        }
+        const platform = platformOf(extracted);
+        let result;
+        if (platform === 'B站') result = await parseBilibili(extracted);
+        else if (platform === '抖音') result = await parseDouyin(extracted);
+        else result = await parseGeneric(extracted);
+        sendJson(res, 200, result);
+        return;
+      }
+
+      sendJson(res, 404, { error: '接口不存在' });
+      return;
+    }
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405);
+      res.end();
+      return;
+    }
+    serveStatic(pathname, res);
+  } catch (error) {
+    sendJson(res, 500, { error: error instanceof Error ? error.message : '服务出错' });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`[api] 本地数据服务 http://localhost:${PORT} · 数据文件 ${dataFile}`);
+});
+
+if (process.argv.includes('--dev')) {
+  const viteBin = path.join(webRoot, 'node_modules', 'vite', 'bin', 'vite.js');
+  if (!existsSync(viteBin)) {
+    console.warn('[dev] 没有找到 vite，请先 npm install');
+  } else {
+    const child = spawn(process.execPath, [viteBin, '--port', '5173'], { cwd: webRoot, stdio: 'inherit' });
+    child.on('exit', (code) => process.exit(code ?? 0));
+    const shutdown = () => {
+      child.kill();
+      process.exit(0);
+    };
+    process.on('SIGINT', shutdown);
+    process.on('SIGTERM', shutdown);
+  }
+}

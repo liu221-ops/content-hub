@@ -10,3 +10,7 @@ Thumbs.db
 
 # 本地日志
 *.log
+
+# 本地数据文件（每个人的素材 / 话题不同，不提交）
+server/data.json
+server/*.tmp
