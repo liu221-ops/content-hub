@@ -271,6 +271,11 @@ const BROWSER_CANDIDATES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
   process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe') : '',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/opt/google/chrome/chrome',
 ].filter(Boolean);
 
 function findBrowser() {
@@ -363,9 +368,9 @@ async function connectCdp(wsUrl) {
 async function fetchDouyinDetail(id) {
   if (typeof WebSocket === 'undefined') return { ok: false, reason: 'Node 版本过低，缺少 WebSocket' };
   const browser = findBrowser();
-  if (!browser) return { ok: false, reason: '本机没找到 Chrome 或 Edge' };
+  if (!browser) return { ok: false, reason: '没找到可用的 Chromium/Chrome/Edge' };
   const profileDir = mkdtempSync(path.join(os.tmpdir(), 'content-hub-dy-'));
-  const child = spawn(browser, [
+  const args = [
     '--headless=new',
     '--disable-gpu',
     '--no-first-run',
@@ -374,7 +379,10 @@ async function fetchDouyinDetail(id) {
     '--remote-debugging-port=0',
     `--user-data-dir=${profileDir}`,
     'about:blank',
-  ], { stdio: 'ignore', windowsHide: true });
+  ];
+  // 容器 / root 环境下 Chromium 需要关闭沙箱，并避开 /dev/shm 限制
+  if (process.platform === 'linux') args.unshift('--no-sandbox', '--disable-dev-shm-usage', '--disable-setuid-sandbox');
+  const child = spawn(browser, args, { stdio: 'ignore', windowsHide: true });
   let cdp = null;
   try {
     const port = await waitForDevtoolsPort(profileDir);
@@ -610,6 +618,11 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'OPTIONS') {
         res.writeHead(204);
         res.end();
+        return;
+      }
+
+      if (pathname === '/api/health') {
+        sendJson(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
         return;
       }
 

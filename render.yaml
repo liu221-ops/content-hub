@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: content-hub-liu221
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./web/Dockerfile
+    dockerContext: ./web
+    healthCheckPath: /api/health
+    autoDeploy: true

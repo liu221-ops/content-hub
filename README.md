@@ -2,7 +2,7 @@
 
 > 给 AI / 科技内容创作者做的工作台原型：**输入一句话 → 给你 3 个可做的切口 → 选一个 → 按模板填空 → 出初稿。**
 >
-> 状态：可点击的本地原型。**无后端、无登录、无真实 AI 调用**，全部数据为本地模拟。
+> 状态：可点击的原型 + Node 本地服务（链接抓取、状态落盘）。无登录、无真实 AI 调用，生成内容为本地模拟。
 
 ---
 
@@ -20,9 +20,12 @@ Node 18+。除 `react` / `react-dom` 外**没有任何运行时依赖**，这是
 
 ## 在线 demo
 
-**https://liu221-ops.github.io/content-hub/**
+**https://content-hub-liu221.onrender.com/**（前端 + Node 服务同一个 Docker 服务，以 Render 控制台实际地址为准）
 
-每次合并到 `main` 会自动重新部署（`.github/workflows/deploy.yml`）。CI 会先跑 `tsc --noEmit` 再 build —— **有一处类型错误就不会发布**，所以线上永远是能编译的版本。
+- 仓库根目录的 `render.yaml` 是 Render Blueprint，在 Render 新建 Blueprint 并选中本仓库即可部署。
+- 免费实例闲置 15 分钟会休眠，首次打开需要等 30–60 秒；抖音抓取依赖镜像内的 Chromium，单次约 10 秒。
+- 线上状态写在容器临时磁盘，重新部署会重置；本地开发仍用 `npm run dev`（Vite 5173 + API 8787）。
+- GitHub Pages（https://liu221-ops.github.io/content-hub/）仍会部署，但纯静态，不能调用 `/api`，链接抓取请用上面的 Render 地址。
 
 ---
 

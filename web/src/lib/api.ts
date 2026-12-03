@@ -20,7 +20,7 @@ export type ParseFailure = { ok: false; error: string };
  */
 export async function parseLinkRemote(input: string): Promise<ParseResult | ParseFailure | null> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 40000);
+  const timer = window.setTimeout(() => controller.abort(), 75000);
   try {
     const response = await fetch('/api/parse', {
       method: 'POST',
