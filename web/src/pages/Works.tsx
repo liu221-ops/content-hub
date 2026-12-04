@@ -243,9 +243,10 @@ type WorksProps = {
   onCardsChange: (next: WorkCard[]) => void;
   onMaterialsChange: (next: Material[]) => void;
   onClustersChange: (next: TopicCluster[]) => void;
+  onAdopt: (work: WorkCard, templateId: TemplateId) => void;
 };
 
-export function Works({ tab, onTabChange, cards, materials, clusters, onCardsChange, onMaterialsChange, onClustersChange }: WorksProps) {
+export function Works({ tab, onTabChange, cards, materials, clusters, onCardsChange, onMaterialsChange, onClustersChange, onAdopt }: WorksProps) {
   const [filter, setFilter] = useState<Filter>('all');
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<WorkCard | 'new' | null>(null);
@@ -405,6 +406,7 @@ export function Works({ tab, onTabChange, cards, materials, clusters, onCardsCha
                             {w.evidence && <span><span className="text-muted">证据 · </span>{w.evidence}</span>}
                             {w.notes && <span><span className="text-muted">备注 · </span>{w.notes}</span>}
                             <a className="text-brand hover:underline" href={w.url} target="_blank" rel="noreferrer">打开原片</a>
+                            {w.templateId && <button className="font-medium text-brand hover:underline" onClick={() => onAdopt(w, w.templateId!)}>用这个结构写稿 →</button>}
                           </div>
                         </td>
                       </tr>

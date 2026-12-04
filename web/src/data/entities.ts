@@ -1,6 +1,7 @@
 // 新增实体契约：素材（F1 入库）与作品卡（F8 增改）。
 // types.ts 是冻结契约，这里只新增实体，不改动其中的既有字段。
 import type { Work } from './works';
+import type { Draft, TemplateId, Topic } from '../types';
 
 export type Platform = '抖音' | '小红书' | 'B站' | '公众号' | '网页';
 
@@ -64,12 +65,29 @@ export type Decision = {
   at: string;
 };
 
+export type ScriptStatus = 'draft' | 'scheduled' | 'shot';
+
+export type ScriptProject = {
+  id: string;
+  topic: Topic;
+  templateId: TemplateId;
+  sourceWorkId?: string;
+  draft: Draft;
+  initialDraft: Draft;
+  status: ScriptStatus;
+  scheduledDate?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type AppState = {
   profile: Profile;
   materials: Material[];
   workCards: WorkCard[];
   clusters: TopicCluster[];
   decisions: Decision[];
+  projects: ScriptProject[];
+  activeProjectId: string | null;
 };
 
 export type WorkCard = Work & {

@@ -58,6 +58,14 @@ export type Template = {
   fields: TemplateField[];
 };
 
+export type ShootingShot = {
+  id: string;
+  time: string;
+  visual: string;
+  line: string;
+  caption: string;
+};
+
 export type Draft = {
   topicId: string;
   templateId: TemplateId;
@@ -66,8 +74,11 @@ export type Draft = {
   selectedTitle: number;
   /** key = TemplateField.key */
   blocks: Record<string, string>;
+  coverText?: string;
+  targetDuration?: string;
+  shots?: ShootingShot[];
 };
 
 export type SkipReason = '撞题' | '不够热' | '做不动' | '不感兴趣';
 
-export type Page = 'today' | 'works' | 'editor' | 'settings';
+export type Page = 'today' | 'works' | 'editor' | 'calendar' | 'settings';

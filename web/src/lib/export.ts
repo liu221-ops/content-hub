@@ -10,5 +10,11 @@ export function draftToMarkdown(draft: Draft, template: Template): string {
     }
     return `## ${field.label}\n\n${value}`;
   }).filter(Boolean);
-  return [`# ${title}`, ...sections].join('\n\n') + '\n';
+  const shots = (draft.shots ?? []).map((shot) => `### ${shot.time}\n\n- 画面：${shot.visual}\n- 台词：${shot.line}\n- 字幕 / 动效：${shot.caption}`).join('\n\n');
+  return [
+    `# ${title}`,
+    `封面文案：${draft.coverText ?? '待填写'}\n\n目标时长：${draft.targetDuration ?? '待填写'}`,
+    ...sections,
+    shots ? `## 分镜拍摄稿\n\n${shots}` : '',
+  ].filter(Boolean).join('\n\n') + '\n';
 }

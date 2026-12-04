@@ -196,3 +196,27 @@ export const ipProfile: Profile = {
   durationLimit: 120,
   weights: { heat: 30, fit: 25, fresh: 20, evidence: 15, cost: 10 },
 };
+
+export type WorkShowcase = {
+  likes: string;
+  comments: string;
+  publishedAt: string;
+  heat: number;
+  coverText: string;
+  color: string;
+};
+
+/** 首页视觉与互动指标均为演示数据；作品结构仍来自人工拆解。 */
+export const workShowcase: Record<string, WorkShowcase> = {
+  w1: { likes: '8.6万', comments: '1,204', publishedAt: '11-28', heat: 86, coverText: '电影感 AI 视频', color: '#31446a' },
+  w2: { likes: '12.4万', comments: '2,318', publishedAt: '11-30', heat: 91, coverText: '私人助理实测', color: '#38554f' },
+  w3: { likes: '18.9万', comments: '3,106', publishedAt: '11-29', heat: 96, coverText: '一周 AI 大事', color: '#544438' },
+  w4: { likes: '6.2万', comments: '986', publishedAt: '10-16', heat: 68, coverText: '折叠屏真机', color: '#414853' },
+  w5: { likes: '9.7万', comments: '1,882', publishedAt: '11-27', heat: 88, coverText: 'AI 个人助理', color: '#4d3d59' },
+  w6: { likes: '15.3万', comments: '2,764', publishedAt: '11-24', heat: 93, coverText: '超级智能奇点', color: '#574834' },
+  w7: { likes: '21.1万', comments: '4,012', publishedAt: '11-29', heat: 95, coverText: '三段提示词卡', color: '#324f56' },
+  w8: { likes: '5.9万', comments: '742', publishedAt: '11-27', heat: 73, coverText: '反向改造公司', color: '#4c3e3e' },
+  w9: { likes: '2.1万', comments: '518', publishedAt: '11-28', heat: 55, coverText: 'Harness 拆解', color: '#394a3e' },
+  w10: { likes: '1.8万', comments: '366', publishedAt: '08-12', heat: 52, coverText: 'ES 与 Lucene', color: '#38465b' },
+  w11: { likes: '7.4万', comments: '1,025', publishedAt: '11-26', heat: 82, coverText: '测评发布会', color: '#53405a' },
+};

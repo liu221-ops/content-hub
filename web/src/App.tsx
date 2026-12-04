@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { templates } from './data/mock';
-import type { AppState, DecisionStatus } from './data/entities';
+import { templates, workShowcase } from './data/mock';
+import type { AppState, DecisionStatus, ScriptProject, WorkCard } from './data/entities';
 import { ideasFromIntent } from './lib/intent';
 import type { ContentFormat } from './lib/intent';
 import { buildCandidate, candidateToTopic, ideaCandidate, sortCandidates } from './lib/score';
 import type { Candidate } from './lib/score';
+import { generateDraft } from './lib/generate';
 import { newId } from './lib/storage';
 import { defaultState, loadState, saveState } from './lib/store';
+import { Calendar } from './pages/Calendar';
 import { Editor } from './pages/Editor';
 import { Settings } from './pages/Settings';
 import { Today } from './pages/Today';
 import { Works } from './pages/Works';
 import type { WorksTab } from './pages/Works';
-import type { Page, TemplateId, Topic } from './types';
+import type { Layer, Motif, Page, TemplateId, Topic } from './types';
+
+const pageNames: Record<Page, string> = { today: '创作', works: '作品卡', editor: '我的草稿', calendar: '拍摄日历', settings: '账号设置' };
 
 export default function App() {
   const [state, setState] = useState<AppState>(defaultState);
@@ -20,8 +24,6 @@ export default function App() {
   const [backend, setBackend] = useState<'file' | 'local'>('local');
   const [page, setPage] = useState<Page>('today');
   const [worksTab, setWorksTab] = useState<WorksTab>('cards');
-  const [selectedTopic, setSelectedTopic] = useState<Topic | null>(null);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<TemplateId | null>(null);
   const [intent, setIntent] = useState('');
   const [submittedIntent, setSubmittedIntent] = useState('');
   const [contentFormat, setContentFormat] = useState<ContentFormat>('口播视频');
@@ -65,6 +67,9 @@ export default function App() {
       .filter((candidate) => !decided.has(candidate.clusterId));
   }, [submittedIntent, contentFormat, context, decided]);
 
+  const activeProject = state.projects.find((project) => project.id === state.activeProjectId) ?? null;
+  const activeTemplate = templates.find((item) => item.id === activeProject?.templateId) ?? null;
+
   function recordDecision(candidate: Candidate, status: DecisionStatus, reason: string) {
     const decision = {
       id: newId(),
@@ -80,14 +85,54 @@ export default function App() {
     }));
   }
 
-  function adopt(candidate: Candidate, templateId: TemplateId) {
-    recordDecision(candidate, 'shoot', '已采用');
-    setSelectedTopic(candidateToTopic(candidate));
-    setSelectedTemplateId(templateId);
+  function createProject(topic: Topic, templateId: TemplateId, sourceWorkId?: string) {
+    const id = newId();
+    const now = new Date().toISOString();
+    const draft = generateDraft(topic, templates.find((item) => item.id === templateId)!);
+    const project: ScriptProject = {
+      id,
+      topic,
+      templateId,
+      sourceWorkId,
+      draft,
+      initialDraft: { ...draft, titles: [...draft.titles], blocks: { ...draft.blocks }, shots: draft.shots?.map((shot) => ({ ...shot })) },
+      status: 'draft',
+      createdAt: now,
+      updatedAt: now,
+    };
+    setState((previous) => ({ ...previous, projects: [project, ...previous.projects], activeProjectId: id }));
     setPage('editor');
   }
 
-  const template = templates.find((item) => item.id === selectedTemplateId) ?? null;
+  function adopt(candidate: Candidate, templateId: TemplateId) {
+    recordDecision(candidate, 'shoot', '已采用');
+    createProject(candidateToTopic(candidate), templateId);
+  }
+
+  function adoptWork(work: WorkCard, templateId: TemplateId) {
+    const topic: Topic = {
+      id: `work-${work.id}`,
+      title: `用「${work.hookType}」重做：${work.title}`,
+      score: workShowcase[work.id]?.heat ?? work.transferability * 20,
+      reason: work.summary,
+      motif: work.motif as Motif,
+      layer: work.layer as Layer,
+      sources: [{ title: work.title, url: work.url, platform: '抖音' }],
+      estMinutes: work.zeroShot ? 30 : 60,
+      suggestedTemplate: work.templateId ?? templateId,
+      sponsoredRisk: work.sponsored !== 'no',
+    };
+    createProject(topic, templateId, work.id);
+  }
+
+  function updateProject(next: ScriptProject) {
+    setState((previous) => ({ ...previous, projects: previous.projects.map((project) => project.id === next.id ? next : project) }));
+  }
+
+  function openProject(project: ScriptProject) {
+    setState((previous) => ({ ...previous, activeProjectId: project.id }));
+    setPage('editor');
+  }
 
   if (!ready) {
     return <div className="flex min-h-screen items-center justify-center bg-[#10141b] text-[13px] text-[#8e9aab]">正在读取本地数据…</div>;
@@ -103,16 +148,17 @@ export default function App() {
         <nav aria-label="主导航" className="flex flex-wrap gap-1 px-3 pb-3 text-[13px] md:flex-col">
           <button className={`side-nav ${page === 'today' ? 'side-active' : ''}`} onClick={() => setPage('today')}><span className="side-icon">✧</span>创作</button>
           <button className={`side-nav ${page === 'works' ? 'side-active' : ''}`} onClick={() => setPage('works')}><span className="side-icon">▦</span>作品卡</button>
-          <button className={`side-nav ${page === 'editor' ? 'side-active' : ''}`} onClick={() => selectedTopic && setPage('editor')} disabled={!selectedTopic} title={!selectedTopic ? '请先采用一条选题' : undefined}><span className="side-icon">▤</span>我的草稿</button>
+          <button className={`side-nav ${page === 'editor' ? 'side-active' : ''}`} onClick={() => { const project = activeProject ?? state.projects[0]; if (project) openProject(project); }} disabled={state.projects.length === 0} title={state.projects.length === 0 ? '请先采用一条选题' : undefined}><span className="side-icon">▤</span>我的草稿</button>
+          <button className={`side-nav ${page === 'calendar' ? 'side-active' : ''}`} onClick={() => setPage('calendar')}><span className="side-icon">▣</span>拍摄日历<span className="ml-auto text-[10px] text-white/35">{state.projects.length || ''}</span></button>
           <button className={`side-nav ${page === 'settings' ? 'side-active' : ''}`} onClick={() => setPage('settings')}><span className="side-icon">⚙</span>账号设置</button>
         </nav>
-        <div className="mt-auto hidden border-t border-white/10 px-5 py-5 text-[11px] leading-5 text-white/40 md:block">从一个念头开始<br />把选题变成可修改的初稿</div>
+        <div className="mt-auto hidden border-t border-white/10 px-5 py-5 text-[11px] leading-5 text-white/40 md:block">从已验证的爆款开始<br />把结构变成你的原创脚本</div>
       </aside>
       <div className="min-w-0 flex-1">
         <header className={`flex flex-wrap items-center justify-between gap-2 border-b px-6 py-3 text-[12px] sm:px-10 ${page === 'today' ? 'border-white/10 text-white/55' : 'border-line bg-white text-muted'}`}>
-          <span>工作空间 <span className="mx-2 opacity-40">/</span> {page === 'today' ? '创作' : page === 'works' ? '作品卡' : page === 'editor' ? '我的草稿' : '账号设置'}</span>
-          <span className={`rounded-full border px-2.5 py-1 text-[11px] ${backend === 'file' ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300' : page === 'today' ? 'border-white/10 bg-white/5 text-white/60' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>
-            {backend === 'file' ? '数据已写入 server/data.json' : '本地服务未连接 · 数据暂存浏览器'}
+          <span>工作空间 <span className="mx-2 opacity-40">/</span> {pageNames[page]}</span>
+          <span className={`rounded-full border px-2.5 py-1 text-[11px] ${backend === 'file' ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-700' : page === 'today' ? 'border-white/10 bg-white/5 text-white/60' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>
+            {backend === 'file' ? '更改已自动保存' : '本地服务未连接 · 数据暂存浏览器'}
           </span>
         </header>
         <main className={`min-h-[calc(100vh-50px)] px-5 pb-12 pt-7 sm:px-10 ${page === 'today' ? 'bg-[#10141b] text-white' : 'bg-[#f7f8fa] text-ink'}`}>
@@ -123,6 +169,7 @@ export default function App() {
               clusterCount={state.clusters.length}
               ideaCandidates={ideaCandidates}
               decisions={state.decisions}
+              works={state.workCards}
               intent={intent}
               submittedIntent={submittedIntent}
               contentFormat={contentFormat}
@@ -130,6 +177,7 @@ export default function App() {
               onIntentChange={setIntent}
               onSubmitIntent={(value) => { setSubmittedIntent(value); }}
               onAdopt={adopt}
+              onAdoptWork={adoptWork}
               onDecision={recordDecision}
               onRestore={(id) => setState((previous) => ({ ...previous, decisions: previous.decisions.filter((item) => item.id !== id) }))}
               onGoTopics={() => { setWorksTab('topics'); setPage('works'); }}
@@ -145,13 +193,15 @@ export default function App() {
               onCardsChange={(next) => setState((previous) => ({ ...previous, workCards: next }))}
               onMaterialsChange={(next) => setState((previous) => ({ ...previous, materials: next }))}
               onClustersChange={(next) => setState((previous) => ({ ...previous, clusters: next }))}
+              onAdopt={adoptWork}
             />
           )}
-          {page === 'editor' && selectedTopic && template && (
-            <Editor key={`${selectedTopic.id}:${template.id}`} topic={selectedTopic} template={template} profile={state.profile} onBack={() => setPage('today')} />
+          {page === 'editor' && activeProject && activeTemplate && (
+            <Editor key={activeProject.id} project={activeProject} template={activeTemplate} profile={state.profile} onChange={updateProject} onBack={() => setPage('today')} />
           )}
+          {page === 'calendar' && <Calendar projects={state.projects} onOpen={openProject} onChange={updateProject} />}
           {page === 'settings' && <Settings profile={state.profile} onChange={(value) => setState((previous) => ({ ...previous, profile: value }))} />}
-          <div className={`mx-auto mt-12 max-w-6xl border-t pt-3 text-[11px] ${page === 'today' ? 'border-white/10 text-white/35' : 'border-line text-muted'}`}>演示原型 · 推荐分数由已入库素材与账号设置计算 · 发布前核查事实与来源</div>
+          <div className={`mx-auto mt-12 max-w-6xl border-t pt-3 text-[11px] ${page === 'today' ? 'border-white/10 text-white/35' : 'border-line text-muted'}`}>演示原型 · 首页互动指标与生成脚本为模拟内容 · 发布前核查事实与来源</div>
         </main>
       </div>
     </div>

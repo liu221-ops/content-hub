@@ -17,6 +17,8 @@ export const defaultState: AppState = {
   workCards: seedWorks,
   clusters: clusterSeeds,
   decisions: [],
+  projects: [],
+  activeProjectId: null,
 };
 
 function readLocal(): AppState | null {
@@ -50,6 +52,8 @@ function normalize(input: unknown): AppState {
     workCards: Array.isArray(raw.workCards) ? raw.workCards : defaultState.workCards,
     clusters: Array.isArray(raw.clusters) ? raw.clusters : defaultState.clusters,
     decisions: Array.isArray(raw.decisions) ? raw.decisions : [],
+    projects: Array.isArray(raw.projects) ? raw.projects : [],
+    activeProjectId: typeof raw.activeProjectId === 'string' ? raw.activeProjectId : null,
   };
 }
 
