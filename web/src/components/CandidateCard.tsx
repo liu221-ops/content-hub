@@ -59,7 +59,7 @@ export function CandidateCard({ candidate, onAdopt, onSkip, onOff }: Props) {
               <span>{candidate.layer}</span>
               <span className="text-[#566576]">·</span>
               {candidate.sources.length ? (
-                <button className="text-[#a1b9ff] hover:underline" onClick={() => setShowSources((value) => !value)} aria-expanded={showSources}>
+                <button className="text-brand-soft hover:underline" onClick={() => setShowSources((value) => !value)} aria-expanded={showSources}>
                   {candidate.sources.length} 条真实素材 {showSources ? '收起' : '展开'}
                 </button>
               ) : (
@@ -68,7 +68,7 @@ export function CandidateCard({ candidate, onAdopt, onSkip, onOff }: Props) {
               <span className="text-[#566576]">·</span>
               <span>预计 {candidate.estMinutes} 分钟</span>
               <span className="text-[#566576]">·</span>
-              <button className="text-[#a1b9ff] hover:underline" onClick={() => setShowFactors((value) => !value)} aria-expanded={showFactors}>
+              <button className="text-brand-soft hover:underline" onClick={() => setShowFactors((value) => !value)} aria-expanded={showFactors}>
                 打分依据 {showFactors ? '收起' : '展开'}
               </button>
             </div>

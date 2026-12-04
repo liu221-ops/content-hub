@@ -1,13 +1,15 @@
 // 工作区状态：优先读写本地 Node 服务（server/data.json），
 // 服务没启动时降级到 localStorage，保证页面仍可用。
-import { clusterSeeds, materialSeeds } from '../data/entities';
-import type { AppState } from '../data/entities';
-import { ipProfile } from '../data/mock';
+import { accountSeed, clusterSeeds, materialSeeds } from '../data/entities';
+import type { AppState, WorkCard } from '../data/entities';
+import type { Template } from '../types';
+import { ipProfile, seedTemplates } from '../data/mock';
 import { works as seedWorks } from '../data/works';
 
 const LOCAL_KEY = 'content-hub:v1:app-state';
 
 export const defaultState: AppState = {
+  account: { ...accountSeed, platforms: [...accountSeed.platforms] },
   profile: {
     ...ipProfile,
     banned: [...ipProfile.banned],
@@ -15,8 +17,11 @@ export const defaultState: AppState = {
   },
   materials: materialSeeds.map((material) => ({ ...material, metrics: { ...material.metrics } })),
   workCards: seedWorks,
+  templates: seedTemplates,
   clusters: clusterSeeds,
   decisions: [],
+  projects: [],
+  activeProjectId: null,
 };
 
 function readLocal(): AppState | null {
@@ -36,10 +41,29 @@ function writeLocal(state: AppState) {
   }
 }
 
+function mergeWorkCards(stored: WorkCard[]): WorkCard[] {
+  const known = new Set(stored.map((card) => card.id));
+  const missing = seedWorks.filter((card) => !known.has(card.id));
+  return missing.length ? [...stored, ...missing] : stored;
+}
+
+function mergeTemplates(stored: Template[]): Template[] {
+  const valid = stored.filter((template) => template?.id && template.name && Array.isArray(template.fields) && template.fields.length > 0);
+  const known = new Set(valid.map((template) => template.id));
+  const missing = seedTemplates.filter((template) => !known.has(template.id));
+  return valid.length === 0 ? seedTemplates : [...valid, ...missing];
+}
+
 function normalize(input: unknown): AppState {
   const raw = (input ?? {}) as Partial<AppState>;
   const profile = (raw.profile ?? {}) as Partial<AppState['profile']>;
+  const account = (raw.account ?? {}) as Partial<AppState['account']>;
   return {
+    account: {
+      ...defaultState.account,
+      ...account,
+      platforms: Array.isArray(account.platforms) ? account.platforms : [...defaultState.account.platforms],
+    },
     profile: {
       ...defaultState.profile,
       ...profile,
@@ -47,9 +71,12 @@ function normalize(input: unknown): AppState {
       weights: { ...defaultState.profile.weights, ...(profile.weights ?? {}) },
     },
     materials: Array.isArray(raw.materials) ? raw.materials : defaultState.materials,
-    workCards: Array.isArray(raw.workCards) ? raw.workCards : defaultState.workCards,
+    workCards: Array.isArray(raw.workCards) ? mergeWorkCards(raw.workCards) : defaultState.workCards,
+    templates: Array.isArray(raw.templates) ? mergeTemplates(raw.templates) : defaultState.templates,
     clusters: Array.isArray(raw.clusters) ? raw.clusters : defaultState.clusters,
     decisions: Array.isArray(raw.decisions) ? raw.decisions : [],
+    projects: Array.isArray(raw.projects) ? raw.projects : [],
+    activeProjectId: typeof raw.activeProjectId === 'string' ? raw.activeProjectId : null,
   };
 }
 

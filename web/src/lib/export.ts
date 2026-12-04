@@ -1,14 +1,42 @@
-import type { Draft, Template } from '../types';
+import type { ParagraphMeta } from '../data/entities';
+import type { Draft, Source, Template } from '../types';
 
-export function draftToMarkdown(draft: Draft, template: Template): string {
+export type DraftExportOptions = {
+  sources?: Source[];
+  /** key = TemplateField.key */
+  meta?: Record<string, ParagraphMeta>;
+  prep?: { crew: string; materials: string };
+};
+
+export function draftToMarkdown(draft: Draft, template: Template, options: DraftExportOptions = {}): string {
+  const { sources = [], meta = {}, prep } = options;
   const title = draft.titles[draft.selectedTitle].trim();
   const sections = template.fields.map((field) => {
     const value = (draft.blocks[field.key] ?? '').trim();
     if (!value) return '';
-    if (field.type === 'list') {
-      return `## ${field.label}\n\n${value.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => `- ${line}`).join('\n')}`;
-    }
-    return `## ${field.label}\n\n${value}`;
+    const paragraph = meta[field.key];
+    const source = paragraph?.sourceIndex !== undefined ? sources[paragraph.sourceIndex] : undefined;
+    const annotation = paragraph
+      ? `> ${paragraph.kind === 'fact' ? '已知事实' : '建议 / 判断'}${source ? ` · 来源：${source.title}` : ''}`
+      : '';
+    const body = field.type === 'list'
+      ? value.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => `- ${line}`).join('\n')
+      : value;
+    return [`## ${field.label}`, annotation, body].filter(Boolean).join('\n\n');
   }).filter(Boolean);
-  return [`# ${title}`, ...sections].join('\n\n') + '\n';
+  const shots = (draft.shots ?? []).map((shot) => `### ${shot.time}\n\n- 画面：${shot.visual}\n- 台词：${shot.line}\n- 字幕 / 动效：${shot.caption}`).join('\n\n');
+  const prepSection = prep
+    ? `## 拍摄准备\n\n### 人员安排\n\n${prep.crew}\n\n### 物料清单\n\n${prep.materials}`
+    : '';
+  const sourceSection = sources.length > 0
+    ? `## 参考来源\n\n${sources.map((source) => `- [${source.platform}] ${source.title}（${source.url}）`).join('\n')}`
+    : '';
+  return [
+    `# ${title}`,
+    `封面文案：${draft.coverText ?? '待填写'}\n\n目标时长：${draft.targetDuration ?? '待填写'}`,
+    ...sections,
+    shots ? `## 分镜拍摄稿\n\n${shots}` : '',
+    prepSection,
+    sourceSection,
+  ].filter(Boolean).join('\n\n') + '\n';
 }

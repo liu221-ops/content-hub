@@ -21,7 +21,7 @@ export function TopicCard({ topic, onAdopt, onSkip }: { topic: Topic; onAdopt: (
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[#8998a9]">
               <span>{topic.motif}</span><span className="text-[#566576]">·</span><span>{topic.layer}</span><span className="text-[#566576]">·</span>
-              {topic.sources.length ? <button className="text-[#a1b9ff] hover:underline" onClick={() => setShowSources((value) => !value)} aria-expanded={showSources}>{topic.sources.length} 个来源 {showSources ? '收起' : '展开'}</button> : <span>待补来源</span>}
+              {topic.sources.length ? <button className="text-brand-soft hover:underline" onClick={() => setShowSources((value) => !value)} aria-expanded={showSources}>{topic.sources.length} 个来源 {showSources ? '收起' : '展开'}</button> : <span>待补来源</span>}
               <span className="text-[#566576]">·</span><span>预计 {topic.estMinutes} 分钟</span>
             </div>
             <div className="flex gap-2">

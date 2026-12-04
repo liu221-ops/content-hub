@@ -1,6 +1,7 @@
 // 全部 mock 数据。数据按真实 schema 造，改了字段名要同步 types.ts。
 import type { Topic, Template, Draft } from '../types';
 import type { Profile } from './entities';
+import type { HotWord } from './entities';
 
 export const TODAY = '2026-12-02';
 
@@ -80,7 +81,7 @@ export const topics: Topic[] = [
   },
 ];
 
-export const templates: Template[] = [
+export const seedTemplates: Template[] = [
   {
     id: 'single_feature_test',
     name: '单功能实测线',
@@ -146,6 +147,32 @@ export const templates: Template[] = [
   },
 ];
 
+/** 模板示例与制作成本：帮助判断这个结构能不能落地，自定义模板没有预置说明。 */
+export type TemplateGuide = { example: string; cost: string };
+
+export const templateGuides: Record<string, TemplateGuide> = {
+  single_feature_test: {
+    example: '「我把会议录音丢给 AI 写周报」：只跑一个真实任务，回放界面证据，最后给出边界判断。',
+    cost: '约 40–60 分钟 · 一人一机，录屏即可',
+  },
+  list_roundup: {
+    example: '「一周 AI 大事」：9 条 × 6 秒，每条一句结论，适合周更。',
+    cost: '约 25–35 分钟 · 截图 + 口播，零外拍',
+  },
+  prompt_card: {
+    example: '「三段提示词卡」：01 目标、02 示例、03 校验，每段一张可截图卡。',
+    cost: '约 30–45 分钟 · 图文即可',
+  },
+  screenshot_opinion: {
+    example: '「20 亿 ARR 背后」：每条结论挂一张来源截图，黄字字幕，全静态。',
+    cost: '约 45–70 分钟 · 主要成本是查来源和核对事实',
+  },
+  effect_first: {
+    example: '「会议录音变周报」：先给成品，再报工时账本，最后拆过程。',
+    cost: '约 40–60 分钟 · 需要真实任务与录屏',
+  },
+};
+
 // 预置的"AI 生成结果"，按 topic+template 返回。只做了前两条的完整体，其余用通用填充。
 export const draftSeeds: Draft[] = [
   {
@@ -196,3 +223,170 @@ export const ipProfile: Profile = {
   durationLimit: 120,
   weights: { heat: 30, fit: 25, fresh: 20, evidence: 15, cost: 10 },
 };
+
+export type WorkShowcase = {
+  likes: string;
+  comments: string;
+  publishedAt: string;
+  heat: number;
+  coverText: string;
+  color: string;
+};
+
+/** 首页视觉与互动指标均为演示数据；作品结构仍来自人工拆解。 */
+export const workShowcase: Record<string, WorkShowcase> = {
+  w1: { likes: '8.6万', comments: '1,204', publishedAt: '11-28', heat: 86, coverText: '电影感 AI 视频', color: '#31446a' },
+  w2: { likes: '12.4万', comments: '2,318', publishedAt: '11-30', heat: 91, coverText: '私人助理实测', color: '#38554f' },
+  w3: { likes: '18.9万', comments: '3,106', publishedAt: '11-29', heat: 96, coverText: '一周 AI 大事', color: '#544438' },
+  w4: { likes: '6.2万', comments: '986', publishedAt: '10-16', heat: 68, coverText: '折叠屏真机', color: '#414853' },
+  w5: { likes: '9.7万', comments: '1,882', publishedAt: '11-27', heat: 88, coverText: 'AI 个人助理', color: '#4d3d59' },
+  w6: { likes: '15.3万', comments: '2,764', publishedAt: '11-24', heat: 93, coverText: '超级智能奇点', color: '#574834' },
+  w7: { likes: '21.1万', comments: '4,012', publishedAt: '11-29', heat: 95, coverText: '三段提示词卡', color: '#324f56' },
+  w8: { likes: '5.9万', comments: '742', publishedAt: '11-27', heat: 73, coverText: '反向改造公司', color: '#4c3e3e' },
+  w9: { likes: '2.1万', comments: '518', publishedAt: '11-28', heat: 55, coverText: 'Harness 拆解', color: '#394a3e' },
+  w10: { likes: '1.8万', comments: '366', publishedAt: '08-12', heat: 52, coverText: 'ES 与 Lucene', color: '#38465b' },
+  w11: { likes: '7.4万', comments: '1,025', publishedAt: '11-26', heat: 82, coverText: '测评发布会', color: '#53405a' },
+  w12: { likes: '11.2万', comments: '2,043', publishedAt: '11-30', heat: 89, coverText: '接进工作流', color: '#2f4657' },
+  w13: { likes: '9.8万', comments: '1,764', publishedAt: '11-28', heat: 84, coverText: '12 个工具横评', color: '#3d4c3a' },
+  w14: { likes: '6.7万', comments: '1,318', publishedAt: '11-27', heat: 78, coverText: '财报变口播', color: '#4a3f5c' },
+  w15: { likes: '8.1万', comments: '2,911', publishedAt: '11-26', heat: 81, coverText: 'AI 与程序员', color: '#554433' },
+  w16: { likes: '7.9万', comments: '1,486', publishedAt: '11-25', heat: 76, coverText: '旧笔记本跑模型', color: '#33505a' },
+  w17: { likes: '13.6万', comments: '2,675', publishedAt: '11-30', heat: 90, coverText: '智能体替我上班', color: '#4f3c47' },
+  w18: { likes: '16.8万', comments: '3,420', publishedAt: '11-29', heat: 94, coverText: '别只学提示词', color: '#3f4a33' },
+  w19: { likes: '14.2万', comments: '2,208', publishedAt: '11-29', heat: 93, coverText: '一周 AI 大事', color: '#56432f' },
+  w20: { likes: '5.4万', comments: '903', publishedAt: '11-24', heat: 72, coverText: '钱投给了谁', color: '#37414f' },
+  w21: { likes: '19.6万', comments: '3,882', publishedAt: '11-30', heat: 97, coverText: '发布会速览', color: '#42394f' },
+  w22: { likes: '10.3万', comments: '2,517', publishedAt: '11-28', heat: 87, coverText: '一个模板', color: '#31514b' },
+  w23: { likes: '9.1万', comments: '1,662', publishedAt: '11-27', heat: 85, coverText: '4 个模型同题', color: '#3c4356' },
+  w24: { likes: '', comments: '', publishedAt: '', heat: 71, coverText: '新卡拆解', color: '#44403a' },
+  w25: { likes: '8.4万', comments: '1,930', publishedAt: '11-26', heat: 83, coverText: '活不过明年', color: '#4b3844' },
+};
+
+/** 热词不是“趋势标签”，每条都带来源类型、观察时间和判断依据。 */
+export const hotWordSeeds: HotWord[] = [
+  {
+    id: 'hw1',
+    word: 'AI 编程',
+    sourceType: '平台热榜',
+    platform: '抖音',
+    observedAt: '2026-12-03',
+    rank: 3,
+    heat: '986 万',
+    url: 'https://www.douyin.com/search/AI%E7%BC%96%E7%A8%8B',
+    basis: '连续 3 天上榜，且同题作品卡 w13（12 个工具横评）热度 84，说明“横评 + 交付结果”结构还能迁移。',
+  },
+  {
+    id: 'hw2',
+    word: 'AI 视频',
+    sourceType: '平台热榜',
+    platform: '抖音',
+    observedAt: '2026-12-03',
+    rank: 7,
+    heat: '612 万',
+    url: 'https://www.douyin.com/search/AI%E8%A7%86%E9%A2%91',
+    basis: '热度高但近 30 天同类发布密集；适合用“价格/成本”切口，不建议再做纯效果展示。',
+  },
+  {
+    id: 'hw3',
+    word: '智能体',
+    sourceType: '搜索趋势',
+    platform: '百度指数',
+    observedAt: '2026-12-02',
+    heat: '较上周 +38%',
+    url: 'https://index.baidu.com/',
+    basis: '搜索量上升来自“替我上班”类场景；作品卡 w17 已验证该钩子（热度 90），可复用任务实测结构。',
+  },
+  {
+    id: 'hw4',
+    word: 'AI 办公',
+    sourceType: '作品卡归纳',
+    platform: '作品池',
+    observedAt: '2026-11-30',
+    heat: '6 条相关作品',
+    url: 'https://example.com/works/ai-office',
+    basis: '作品池内 6 条相关作品中 4 条采用“工时账本”开场；但企业侧使用场景仍少，选题 4 建议从具体岗位切入。',
+  },
+  {
+    id: 'hw5',
+    word: '提示词',
+    sourceType: '搜索趋势',
+    platform: '小红书',
+    observedAt: '2026-12-01',
+    heat: '较上周 -12%',
+    url: 'https://www.xiaohongshu.com/search_result?keyword=%E6%8F%90%E7%A4%BA%E8%AF%8D',
+    basis: '热度下滑，观点层已被讲透；仅建议作为“横向对比”中的辅助素材，不建议单独成篇。',
+  },
+  {
+    id: 'hw6',
+    word: 'AI 绘画',
+    sourceType: '平台热榜',
+    platform: '抖音',
+    observedAt: '2026-12-03',
+    rank: 12,
+    heat: '438 万',
+    url: 'https://www.douyin.com/search/AI%E7%BB%98%E7%94%BB',
+    basis: '模板化教程仍占主流，真机对比和成本账更有差异；可复用作品卡 w13 的横评结构。',
+  },
+  {
+    id: 'hw7',
+    word: '大模型价格',
+    sourceType: '搜索趋势',
+    platform: '百度指数',
+    observedAt: '2026-12-02',
+    heat: '较上周 +26%',
+    url: 'https://index.baidu.com/',
+    basis: '价格战每轮都有流量，适合“一张表看懂”的速览结构，注意区分 API 与订阅价。',
+  },
+  {
+    id: 'hw8',
+    word: '数字人',
+    sourceType: '平台热榜',
+    platform: '抖音',
+    observedAt: '2026-12-01',
+    rank: 18,
+    heat: '327 万',
+    url: 'https://www.douyin.com/search/%E6%95%B0%E5%AD%97%E4%BA%BA',
+    basis: '同质化严重，除非有真实出镜对比或成本拆解，否则不建议跟。',
+  },
+  {
+    id: 'hw9',
+    word: 'AI 搜索',
+    sourceType: '搜索趋势',
+    platform: '小红书',
+    observedAt: '2026-12-02',
+    heat: '较上周 +19%',
+    url: 'https://www.xiaohongshu.com/search_result?keyword=AI%E6%90%9C%E7%B4%A2',
+    basis: '“替代搜索引擎”类标题疲劳，改从具体工作任务切入，避免泛泛而谈。',
+  },
+  {
+    id: 'hw10',
+    word: '具身智能',
+    sourceType: '平台热榜',
+    platform: 'B站',
+    observedAt: '2026-11-30',
+    rank: 9,
+    heat: '215 万',
+    url: 'https://search.bilibili.com/all?keyword=%E5%85%B7%E8%BA%AB%E6%99%BA%E8%83%BD',
+    basis: '硬件画面门槛高，纯口播难以承接，更适合做资料整合与观点解读。',
+  },
+  {
+    id: 'hw11',
+    word: 'AI 陪伴',
+    sourceType: '搜索趋势',
+    platform: '抖音',
+    observedAt: '2026-12-01',
+    heat: '较上周 -8%',
+    url: 'https://www.douyin.com/search/AI%E9%99%AA%E4%BC%B4',
+    basis: '情绪向内容多，观点层已拥挤；可做产品横评中的辅助素材，不建议单独成篇。',
+  },
+  {
+    id: 'hw12',
+    word: '开源模型',
+    sourceType: '作品卡归纳',
+    platform: '作品池',
+    observedAt: '2026-11-29',
+    heat: '4 条相关作品',
+    url: 'https://example.com/works/open-source-model',
+    basis: '作品池内 4 条均为版本速览，缺少实测；本地部署实测仍是空位。',
+  },
+];
