@@ -67,6 +67,15 @@ export type Decision = {
 
 export type ScriptStatus = 'draft' | 'scheduled' | 'shot';
 
+/** 段落判断类型：已知事实 / 本脚本给出的建议 */
+export type ParagraphKind = 'fact' | 'suggestion';
+
+export type ParagraphMeta = {
+  kind: ParagraphKind;
+  /** 回指 topic.sources 的下标；未回指时留空 */
+  sourceIndex?: number;
+};
+
 export type ScriptProject = {
   id: string;
   topic: Topic;
@@ -74,13 +83,51 @@ export type ScriptProject = {
   sourceWorkId?: string;
   draft: Draft;
   initialDraft: Draft;
+  /** 用户确认的最终版本快照，之后继续编辑不会覆盖它 */
+  finalDraft?: Draft;
+  finalizedAt?: string;
+  /** 每个模板字段的判断类型与来源回指；key = TemplateField.key */
+  paragraphMeta?: Record<string, ParagraphMeta>;
+  /** 拍摄准备清单（人员与物料） */
+  prep?: { crew: string; materials: string };
   status: ScriptStatus;
   scheduledDate?: string;
+  /** 发布后回填的点赞数；undefined 表示未回填，0 表示回填为 0 */
+  likes?: number;
   createdAt: string;
   updatedAt: string;
 };
 
+/** 热词来源类型：平台热榜 / 搜索趋势 / 从已拆解作品里归纳 */
+export type HotWordSourceType = '平台热榜' | '搜索趋势' | '作品卡归纳';
+
+export type HotWord = {
+  id: string;
+  word: string;
+  sourceType: HotWordSourceType;
+  platform: string;
+  /** 观察时间，YYYY-MM-DD */
+  observedAt: string;
+  /** 热榜排名，非热榜来源可留空 */
+  rank?: number;
+  /** 热度描述，如“986 万” */
+  heat?: string;
+  /** 出处链接，用于核对 */
+  url: string;
+  /** 判断依据：为什么值得跟，不能只写“很热” */
+  basis: string;
+};
+
+export type AccountProfile = {
+  nickname: string;
+  bio: string;
+  city: string;
+  email: string;
+  platforms: string[];
+};
+
 export type AppState = {
+  account: AccountProfile;
   profile: Profile;
   materials: Material[];
   workCards: WorkCard[];
@@ -99,6 +146,15 @@ export type WorkCard = Work & {
   notes?: string;
   createdAt?: string;
   updatedAt?: string;
+};
+
+// 账号设置的种子资料；演示环境没有真实登录，资料只保存在当前工作区。
+export const accountSeed: AccountProfile = {
+  nickname: '产品君',
+  bio: '用可验证的结构，做可复用的内容。',
+  city: '杭州',
+  email: '',
+  platforms: ['抖音', '公众号'],
 };
 
 // 种子素材来自作品卡里已经人工看过的两条原片，指标留 0 等解析。

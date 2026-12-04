@@ -236,6 +236,9 @@ function WorkCardForm({ initial, templates, onSave, onCancel }: { initial: WorkC
 type WorksProps = {
   tab: WorksTab;
   onTabChange: (tab: WorksTab) => void;
+  /** 顶部导航传入的作品分类，用于二级检索 */
+  category: string;
+  onCategoryChange: (category: string) => void;
   cards: WorkCard[];
   materials: Material[];
   clusters: TopicCluster[];
@@ -246,8 +249,9 @@ type WorksProps = {
   onAdopt: (work: WorkCard, templateId: TemplateId) => void;
 };
 
-export function Works({ tab, onTabChange, cards, materials, clusters, templates, onCardsChange, onMaterialsChange, onClustersChange, onAdopt }: WorksProps) {
+export function Works({ tab, onTabChange, category, onCategoryChange, cards, materials, clusters, templates, onCardsChange, onMaterialsChange, onClustersChange, onAdopt }: WorksProps) {
   const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<WorkCard | 'new' | null>(null);
 
@@ -262,12 +266,17 @@ export function Works({ tab, onTabChange, cards, materials, clusters, templates,
   }, [cards]);
 
   const list = useMemo(() => {
-    const sorted = [...cards].sort((a, b) => b.transferability - a.transferability);
-    if (filter === 'zero') return sorted.filter((w) => w.zeroShot);
-    if (filter === 'sponsored') return sorted.filter((w) => w.sponsored !== 'no');
-    if (filter === 'reusable') return sorted.filter((w) => w.transferability >= 4);
+    let sorted = [...cards].sort((a, b) => b.transferability - a.transferability);
+    if (filter === 'zero') sorted = sorted.filter((w) => w.zeroShot);
+    else if (filter === 'sponsored') sorted = sorted.filter((w) => w.sponsored !== 'no');
+    else if (filter === 'reusable') sorted = sorted.filter((w) => w.transferability >= 4);
+    if (category !== '全部') sorted = sorted.filter((w) => w.motif === category);
+    const keyword = query.trim().toLowerCase();
+    if (keyword) sorted = sorted.filter((w) => `${w.title} ${w.account} ${w.hookType} ${w.summary}`.toLowerCase().includes(keyword));
     return sorted;
-  }, [cards, filter]);
+  }, [cards, filter, category, query]);
+
+  const motifs = useMemo(() => Array.from(new Set(cards.map((card) => card.motif).filter(Boolean))), [cards]);
 
   function saveCard(card: WorkCard) {
     onCardsChange(cards.some((item) => item.id === card.id) ? cards.map((item) => (item.id === card.id ? card : item)) : [card, ...cards]);
@@ -339,6 +348,19 @@ export function Works({ tab, onTabChange, cards, materials, clusters, templates,
             </div>
           </div>
 
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white p-2">
+            <div className="relative min-w-[220px] flex-1 sm:max-w-[380px]">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-muted" aria-hidden="true">⌕</span>
+              <input className="input h-9 w-full pl-8" placeholder="二级检索：标题 / 账号 / 钩子 / 摘要" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="作品卡二级检索" />
+            </div>
+            <select className="input h-9 w-auto min-w-[128px]" value={category} onChange={(event) => onCategoryChange(event.target.value)} aria-label="作品分类">
+              <option value="全部">全部分类</option>
+              {motifs.map((motif) => <option key={motif} value={motif}>{motif}</option>)}
+            </select>
+            <span className="text-[11px] text-muted">命中 {list.length} 条</span>
+            {(category !== '全部' || query.trim()) && <button type="button" className="text-[11px] text-brand hover:underline" onClick={() => { setQuery(''); onCategoryChange('全部'); }}>清除筛选</button>}
+          </div>
+
           {editing && (
             <WorkCardForm
               key={editing === 'new' ? 'new' : editing.id}
@@ -373,7 +395,7 @@ export function Works({ tab, onTabChange, cards, materials, clusters, templates,
                     >
                       <td className="whitespace-nowrap px-3 py-2 font-medium">{w.account}</td>
                       <td className="px-3 py-2">
-                        <span className="text-ink">{w.title}</span>
+                        <a href={w.url} target="_blank" rel="noreferrer" className="text-ink hover:text-brand hover:underline" onClick={(event) => event.stopPropagation()}>{w.title} <span className="text-muted">↗</span></a>
                         {w.demo && <span className="ml-1.5 rounded border border-line px-1 py-0.5 text-[10px] text-muted">演示</span>}
                         {w.zeroShot && <span className="ml-1.5 rounded border border-emerald-300 bg-emerald-50 px-1 py-0.5 text-[10px] text-emerald-700">零拍摄</span>}
                       </td>
@@ -407,7 +429,7 @@ export function Works({ tab, onTabChange, cards, materials, clusters, templates,
                             <span><span className="text-muted">节奏 · </span>{w.pacing}（中位镜头 {w.medianShotS}s）</span>
                             {w.evidence && <span><span className="text-muted">证据 · </span>{w.evidence}</span>}
                             {w.notes && <span><span className="text-muted">备注 · </span>{w.notes}</span>}
-                            <a className="text-brand hover:underline" href={w.url} target="_blank" rel="noreferrer">打开原片</a>
+                            <a className="text-brand hover:underline" href={w.url} target="_blank" rel="noreferrer">{w.demo ? '在抖音搜索相关视频 ↗' : '打开原片 ↗'}</a>
                             {w.templateId && <button className="font-medium text-brand hover:underline" onClick={() => onAdopt(w, w.templateId!)}>用这个结构写稿 →</button>}
                           </div>
                         </td>

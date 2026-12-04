@@ -8,12 +8,50 @@ body,
   height: 100%;
 }
 
+:root {
+  --brand: 93 127 255;
+}
+
 body {
   @apply bg-[#10141b] text-ink font-sans;
   font-size: 14px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
+
+[data-theme='dark'] body {
+  background: #10141b;
+  color: #e8edf4;
+}
+
+/* 深色主题下把常用浅色工具类统一映射到深色表面，避免逐页改样式 */
+[data-theme='dark'] .bg-white { background-color: #171d26; }
+[data-theme='dark'] .bg-white\/95 { background-color: rgba(16, 20, 27, 0.95); }
+[data-theme='dark'] .bg-\[\#f7f8fa\] { background-color: #10141b; }
+[data-theme='dark'] .bg-\[\#fafafa\] { background-color: #1b222c; }
+[data-theme='dark'] .bg-\[\#f2f4f7\] { background-color: #222b38; }
+[data-theme='dark'] .bg-\[\#eef2ff\] { background-color: rgba(93, 127, 255, 0.16); }
+[data-theme='dark'] .bg-\[\#f9fbff\] { background-color: #1b222c; }
+[data-theme='dark'] .bg-blue-50 { background-color: rgba(93, 127, 255, 0.14); }
+[data-theme='dark'] .bg-blue-50\/70 { background-color: rgba(93, 127, 255, 0.12); }
+[data-theme='dark'] .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.14); }
+[data-theme='dark'] .bg-amber-50 { background-color: rgba(245, 158, 11, 0.14); }
+[data-theme='dark'] .border-line { border-color: #2a3340; }
+[data-theme='dark'] .border-blue-200 { border-color: rgba(93, 127, 255, 0.35); }
+[data-theme='dark'] .border-emerald-200 { border-color: rgba(16, 185, 129, 0.35); }
+[data-theme='dark'] .border-amber-200 { border-color: rgba(245, 158, 11, 0.35); }
+[data-theme='dark'] .text-ink { color: #e8edf4; }
+[data-theme='dark'] .text-muted { color: #8e9aab; }
+[data-theme='dark'] .text-blue-700 { color: #a9c0ff; }
+[data-theme='dark'] .text-emerald-700 { color: #86e0bd; }
+[data-theme='dark'] .text-amber-700 { color: #f5cf8a; }
+[data-theme='dark'] .input { color: #e8edf4; }
+[data-theme='dark'] .input::placeholder { color: #667487; }
+[data-theme='dark'] .hover\:bg-gray-50:hover { background-color: #212a35; }
+[data-theme='dark'] .hover\:bg-\[\#f2f4f7\]:hover { background-color: #212a35; }
+[data-theme='dark'] .hover\:bg-\[\#fafafa\]:hover { background-color: #212a35; }
+[data-theme='dark'] .hover\:border-gray-300:hover { border-color: #3a465a; }
+[data-theme='dark'] .hover\:bg-white:hover { background-color: #1b222c; }
 
 @layer components {
   .side-nav { @apply flex items-center gap-3 rounded-[9px] px-3 py-2.5 text-left text-[#a8b1bf] hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-35; }

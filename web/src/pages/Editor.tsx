@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import type { Profile, ScriptProject } from '../data/entities';
+import type { ParagraphKind, ParagraphMeta, Profile, ScriptProject } from '../data/entities';
 import type { Draft, ShootingShot, Template } from '../types';
 import { generateDraft } from '../lib/generate';
+import { draftSignature, formatDateTime } from '../lib/draft';
 import { draftToMarkdown } from '../lib/export';
 
 function scriptSimilarity(project: ScriptProject, template: Template) {
@@ -24,11 +25,37 @@ function scriptSimilarity(project: ScriptProject, template: Template) {
   return Math.max(0, Math.round(100 - changedWeight));
 }
 
+// 证据类字段默认标为已知事实，其余默认标为建议 / 判断
+const FACT_FIELDS = new Set(['evidence', 'numbers', 'result', 'task', 'steps']);
+
+function defaultMeta(key: string, hasSource: boolean): ParagraphMeta {
+  const kind: ParagraphKind = FACT_FIELDS.has(key) ? 'fact' : 'suggestion';
+  return { kind, sourceIndex: kind === 'fact' && hasSource ? 0 : undefined };
+}
+
+function defaultPrep(profile: Profile) {
+  return {
+    crew: `出镜：你本人\n拍摄：${profile.resources || '一人一机'}`,
+    materials: '设备：手机或相机、麦克风\n素材：真实任务所需的原始材料\n道具：按分镜逐条补充',
+  };
+}
+
 export function Editor({ project, template, profile, onChange, onBack }: { project: ScriptProject; template: Template; profile: Profile; onChange: (project: ScriptProject) => void; onBack: () => void }) {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState('');
   const draft = project.draft;
   const topic = project.topic;
+  const prep = project.prep ?? defaultPrep(profile);
+
+  function metaOf(key: string): ParagraphMeta {
+    return project.paragraphMeta?.[key] ?? defaultMeta(key, topic.sources.length > 0);
+  }
+  function updateMeta(key: string, patch: Partial<ParagraphMeta>) {
+    onChange({ ...project, paragraphMeta: { ...project.paragraphMeta, [key]: { ...metaOf(key), ...patch } }, updatedAt: new Date().toISOString() });
+  }
+  function updatePrep(patch: Partial<{ crew: string; materials: string }>) {
+    onChange({ ...project, prep: { ...prep, ...patch }, updatedAt: new Date().toISOString() });
+  }
 
   function updateDraft(next: Draft) {
     onChange({ ...project, draft: next, updatedAt: new Date().toISOString() });
@@ -48,7 +75,7 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
     setLoading(true);
     setToast('');
     window.setTimeout(() => {
-      updateDraft(generateDraft(topic, template));
+      updateDraft(generateDraft(topic, template, profile));
       setLoading(false);
       setToast('已按模板重新生成，可继续编辑');
     }, 700);
@@ -61,10 +88,31 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
   const draftText = [draft.titles[draft.selectedTitle], ...Object.values(draft.blocks)].join('\n');
   const bannedHits = profile.banned.filter((word) => word && draftText.includes(word));
   const similarity = scriptSimilarity(project, template);
+  const hasFinal = Boolean(project.finalDraft);
+  const changedAfterFinal = hasFinal && project.finalDraft ? draftSignature(project.finalDraft) !== draftSignature(draft) : false;
+
+  function finalize() {
+    if (hasError) return;
+    const now = new Date().toISOString();
+    const snapshot: Draft = {
+      ...draft,
+      titles: [...draft.titles] as Draft['titles'],
+      blocks: { ...draft.blocks },
+      shots: draft.shots?.map((shot) => ({ ...shot })),
+    };
+    onChange({ ...project, finalDraft: snapshot, finalizedAt: now, updatedAt: now });
+    setToast('已保留当前内容为最终确认版本');
+  }
+
+  function unfinalize() {
+    onChange({ ...project, finalDraft: undefined, finalizedAt: undefined, updatedAt: new Date().toISOString() });
+    setToast('已恢复为未确认状态');
+  }
 
   async function exportDraft() {
     if (hasError) return;
-    const markdown = draftToMarkdown(draft, template);
+    const meta = Object.fromEntries(template.fields.map((field) => [field.key, metaOf(field.key)]));
+    const markdown = draftToMarkdown(draft, template, { sources: topic.sources, meta, prep });
     try {
       await navigator.clipboard.writeText(markdown);
       setToast('已复制完整 Markdown 拍摄稿');
@@ -82,8 +130,20 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
 
   return <section className="mx-auto max-w-[1280px]">
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-      <div><div className="mb-1 text-[12px] text-muted">脚本项目 / 自动保存</div><h1 className="text-[20px] font-semibold">{topic.title}</h1><p className="mt-1 text-[12px] text-muted">{template.name} · {template.desc}</p></div>
-      <button className="btn-secondary" onClick={onBack}>返回爆款池</button>
+      <div>
+        <div className="mb-1 text-[12px] text-muted">脚本项目 / 自动保存</div>
+        <h1 className="text-[20px] font-semibold">{topic.title}</h1>
+        <p className="mt-1 text-[12px] text-muted">{template.name} · {template.desc}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+          {hasFinal ? (
+            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700">已确认最终版本{project.finalizedAt ? ` · ${formatDateTime(project.finalizedAt)}` : ''}</span>
+          ) : (
+            <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-700">未确认最终版本</span>
+          )}
+          {changedAfterFinal && <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-blue-700">确认后有修改</span>}
+        </div>
+      </div>
+      <button className="btn-secondary" onClick={onBack}>返回我的草稿</button>
     </div>
 
     <div className="grid gap-5 lg:grid-cols-9">
@@ -97,16 +157,36 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
         </div>
 
         <div className="section-panel">
+          <div className="mb-3 border-b border-line pb-3"><h2 className="section-heading">拍摄准备</h2><p className="mt-1 text-[11px] text-muted">人员与物料清单会随拍摄稿一起导出，可按实际条件修改。</p></div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-[11px] text-muted">人员安排<textarea aria-label="人员安排" className="input mt-1 min-h-[88px] w-full resize-y py-2 text-[13px] text-ink" value={prep.crew} onChange={(event) => updatePrep({ crew: event.target.value })} /></label>
+            <label className="text-[11px] text-muted">物料清单<textarea aria-label="物料清单" className="input mt-1 min-h-[88px] w-full resize-y py-2 text-[13px] text-ink" value={prep.materials} onChange={(event) => updatePrep({ materials: event.target.value })} /></label>
+          </div>
+        </div>
+
+        <div className="section-panel">
           <div className="mb-4 flex items-center justify-between border-b border-line pb-3"><h2 className="section-heading">脚本内容</h2><span className="text-[12px] text-muted">{template.fields.length} 个可编辑元素</span></div>
           {loading ? <div className="py-16 text-center text-[13px] text-muted" role="status">正在按模板重新生成…</div> : template.fields.map((field) => {
             const value = draft.blocks[field.key] ?? '';
             const count = Array.from(value).length;
             const over = field.max !== undefined && count > field.max;
             const under = field.min !== undefined && count > 0 && count < field.min;
+            const meta = metaOf(field.key);
             return <div key={field.key} className="mb-4 last:mb-0">
               <div className="mb-1 flex items-center justify-between gap-3"><label htmlFor={`field-${field.key}`} className="font-medium">{field.label} {field.required && <span className="text-brand">*</span>}</label><span className={`num text-[12px] ${over ? 'text-red-600' : 'text-muted'}`}>{count}{field.max ? ` / ${field.max}` : ' 字'}</span></div>
               <textarea id={`field-${field.key}`} className={`input min-h-[72px] w-full resize-y py-2 ${over ? 'border-red-500 focus:border-red-500' : ''}`} rows={field.type === 'list' ? 4 : 3} value={value} onChange={(event) => updateBlock(field.key, event.target.value)} placeholder={field.hint || '在这里填写'} aria-invalid={over || (field.required && !value.trim())} />
               <div className="mt-0.5 flex flex-wrap gap-x-2 text-[11px]"><span className="text-muted">{field.hint}</span>{field.required && !value.trim() && <span className="text-red-600">必填</span>}{over && <span className="text-red-600">超出上限 {count - field.max!} 字</span>}{under && <span className="text-amber-700">建议至少 {field.min} 字</span>}</div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="text-muted">判断类型</span>
+                <div className="flex overflow-hidden rounded border border-line">
+                  <button type="button" aria-pressed={meta.kind === 'fact'} onClick={() => updateMeta(field.key, { kind: 'fact' })} className={`px-2 py-0.5 ${meta.kind === 'fact' ? 'bg-brand text-white' : 'bg-white text-muted hover:text-ink'}`}>已知事实</button>
+                  <button type="button" aria-pressed={meta.kind === 'suggestion'} onClick={() => updateMeta(field.key, { kind: 'suggestion' })} className={`px-2 py-0.5 ${meta.kind === 'suggestion' ? 'bg-[#465468] text-white' : 'bg-white text-muted hover:text-ink'}`}>建议 / 判断</button>
+                </div>
+                <select aria-label={`${field.label}的来源`} className="input h-7 max-w-[260px] text-[11px]" value={meta.sourceIndex === undefined ? '' : String(meta.sourceIndex)} onChange={(event) => updateMeta(field.key, { sourceIndex: event.target.value === '' ? undefined : Number(event.target.value) })} disabled={topic.sources.length === 0}>
+                  <option value="">{topic.sources.length === 0 ? '暂无可回指来源' : '不回指来源'}</option>
+                  {topic.sources.map((source, index) => <option key={`${source.url}-${index}`} value={index}>{source.platform} · {source.title}</option>)}
+                </select>
+              </div>
             </div>;
           })}
         </div>
@@ -124,10 +204,14 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
         </div>
 
         {bannedHits.length > 0 && <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-[12px] text-amber-800"><span className="font-medium">命中账号禁忌词：</span>{bannedHits.join('、')}。可在「账号设置」里调整。</div>}
-        <div className="rounded-md border border-line bg-[#fafafa] px-4 py-3 text-[12px] text-muted"><span className="font-medium text-ink">账号策略</span><div>抖音标题 ≤30 字 · 不引流、不写海外模型名</div><div className="mt-1">语气：{profile.tone} · 资源：{profile.resources || '未填写'}</div></div>
+        <div className="rounded-md border border-line bg-[#fafafa] px-4 py-3 text-[12px] text-muted"><span className="font-medium text-ink">账号策略</span><div>抖音标题 ≤30 字 · 不引流、不写海外模型名</div><div className="mt-1">语气：{profile.tone} · 资源：{profile.resources || '未填写'}</div><div className="mt-1">生成已应用：开场语气、结尾称呼、拍摄方式{profile.banned.length ? ` · 规避 ${profile.banned.length} 个禁忌词` : ''}</div></div>
       </div>
 
       <div className="min-w-0 space-y-4 lg:col-span-4">
+        {topic.sources.length > 0 && <div className="section-panel">
+          <div className="mb-2 border-b border-line pb-2"><h2 className="section-heading">主题参考来源</h2><p className="mt-0.5 text-[11px] text-muted">导出拍摄稿时会一并附上，发布前逐条核对。</p></div>
+          <ul className="space-y-1.5 text-[12px] leading-5">{topic.sources.map((source, index) => <li key={`${source.url}-${index}`} className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0 rounded border border-line bg-[#fafafa] px-1 text-[10px] text-muted">{source.platform}</span><a className="min-w-0 break-all text-brand hover:underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul>
+        </div>}
         {project.sourceWorkId && <div className="section-panel">
           <div className="flex items-end justify-between gap-3"><div><h2 className="text-[13px] font-medium">脚本元素相似度</h2><p className="mt-1 text-[11px] text-muted">按标题、封面、内容字段和分镜元素的修改程度估算</p></div><span className="num text-[28px] font-semibold text-brand">{similarity}%</span></div>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${similarity}%` }} /></div>
@@ -136,11 +220,22 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
         <div className="section-panel lg:sticky lg:top-5">
           <div className="mb-3 border-b border-line pb-3"><h2 className="section-heading">实时预览</h2><p className="mt-0.5 text-[11px] text-muted">标题、正文与分镜同步更新</p></div>
           <fieldset disabled={loading} className="mb-5 space-y-2"><legend className="mb-2 text-[12px] font-medium">标题版本 <span className="font-normal text-muted">（可编辑，≤30 字）</span></legend>{draft.titles.map((title, index) => <div key={index} className={`flex items-center gap-2 rounded border p-2 text-[12px] ${draft.selectedTitle === index ? 'border-brand bg-blue-50' : 'border-line'}`}><input type="radio" aria-label={`选择标题 ${index + 1}`} name="draft-title" className="shrink-0 accent-brand" checked={draft.selectedTitle === index} onChange={() => updateDraft({ ...draft, selectedTitle: index })} /><input aria-label={`标题版本 ${index + 1}`} className="min-w-0 flex-1 bg-transparent outline-none" value={title} onChange={(event) => updateTitle(index, event.target.value)} /><span className={`num shrink-0 text-[10px] ${Array.from(title).length > 30 ? 'text-red-600' : 'text-muted'}`}>{Array.from(title).length}/30</span></div>)}</fieldset>
-          <div className="border-t border-line pt-4"><div className="mb-2 inline-block rounded bg-[#202732] px-3 py-2 text-[13px] font-medium text-white">{draft.coverText || '封面文案待填写'}</div><h2 className="mb-2 text-[20px] font-semibold leading-[1.5]">{draft.titles[draft.selectedTitle] || '标题待填写'}</h2><div className="mb-5 text-[11px] text-muted">目标时长：{draft.targetDuration || '待填写'}</div>{template.fields.map((field) => <div key={field.key} className="mb-5"><div className="mb-1 text-[12px] text-muted">{field.label}</div>{field.type === 'list' ? <ul className="list-disc space-y-1 pl-5 text-[14px] leading-[1.6]">{(draft.blocks[field.key] ?? '').split('\n').filter(Boolean).map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="whitespace-pre-wrap text-[14px] leading-[1.6]">{draft.blocks[field.key] || '（待填写）'}</p>}</div>)}<div className="border-t border-line pt-4"><div className="mb-2 text-[12px] font-medium">分镜预览</div>{(draft.shots ?? []).map((shot) => <div key={shot.id} className="mb-3 rounded bg-[#fafafa] p-2 text-[11px] leading-5"><span className="num text-brand">{shot.time}</span><p className="mt-1 text-ink">{shot.line}</p><p className="text-muted">{shot.visual}</p></div>)}</div></div>
+          <div className="border-t border-line pt-4"><div className="mb-2 inline-block rounded bg-[#202732] px-3 py-2 text-[13px] font-medium text-white">{draft.coverText || '封面文案待填写'}</div><h2 className="mb-2 text-[20px] font-semibold leading-[1.5]">{draft.titles[draft.selectedTitle] || '标题待填写'}</h2><div className="mb-5 text-[11px] text-muted">目标时长：{draft.targetDuration || '待填写'}</div>{template.fields.map((field) => {
+            const meta = metaOf(field.key);
+            const source = meta.sourceIndex !== undefined ? topic.sources[meta.sourceIndex] : undefined;
+            return <div key={field.key} className="mb-5">
+              <div className="mb-1 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+                <span>{field.label}</span>
+                <span className={`rounded border px-1 text-[10px] ${meta.kind === 'fact' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>{meta.kind === 'fact' ? '已知事实' : '建议 / 判断'}</span>
+                {source && <span className="min-w-0 truncate text-[10px]">来源：{source.title}</span>}
+              </div>
+              {field.type === 'list' ? <ul className="list-disc space-y-1 pl-5 text-[14px] leading-[1.6]">{(draft.blocks[field.key] ?? '').split('\n').filter(Boolean).map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="whitespace-pre-wrap text-[14px] leading-[1.6]">{draft.blocks[field.key] || '（待填写）'}</p>}
+            </div>;
+          })}<div className="border-t border-line pt-4"><div className="mb-2 text-[12px] font-medium">分镜预览</div>{(draft.shots ?? []).map((shot) => <div key={shot.id} className="mb-3 rounded bg-[#fafafa] p-2 text-[11px] leading-5"><span className="num text-brand">{shot.time}</span><p className="mt-1 text-ink">{shot.line}</p><p className="text-muted">{shot.visual}</p></div>)}</div></div>
         </div>
       </div>
     </div>
-    <div className="sticky bottom-0 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 border border-line bg-white px-4 py-3"><div className="text-[12px] text-muted">已自动保存 · 可刷新后继续编辑 · 发布前请核查事实与来源</div><div className="flex items-center gap-2"><button className="btn-secondary" onClick={generate} disabled={loading}>重新生成</button><button className="btn-primary" onClick={exportDraft} disabled={loading || hasError}>导出完整拍摄稿</button></div></div>
+    <div className="sticky bottom-0 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 border border-line bg-white px-4 py-3"><div className="text-[12px] text-muted">已自动保存 · 可刷新后继续编辑 · 发布前请核查事实与来源</div><div className="flex flex-wrap items-center gap-2">{hasFinal ? <>{changedAfterFinal && <button className="btn-secondary" onClick={finalize} disabled={loading || hasError}>更新最终版本</button>}<button className="btn-secondary" onClick={unfinalize}>恢复为草稿</button></> : <button className="btn-secondary" onClick={finalize} disabled={loading || hasError}>标记为最终版本</button>}<button className="btn-secondary" onClick={generate} disabled={loading}>重新生成</button><button className="btn-primary" onClick={exportDraft} disabled={loading || hasError}>导出完整拍摄稿</button></div></div>
     {toast && <div role="status" className="fixed bottom-6 left-1/2 z-30 -translate-x-1/2 rounded-md border border-line bg-white px-4 py-2 text-[13px]">{toast}</div>}
   </section>;
 }

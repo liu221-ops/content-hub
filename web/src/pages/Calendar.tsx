@@ -70,6 +70,14 @@ function ProjectCard({ project, templateName, onOpen, onChange }: { project: Scr
     });
   }
 
+  function changeLikes(raw: string) {
+    onChange({
+      ...project,
+      likes: raw === '' ? undefined : Math.max(0, Math.floor(Number(raw) || 0)),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
   return (
     <article className={`min-w-0 rounded-md border p-3 ${isShot ? 'border-emerald-200 bg-emerald-50/40' : 'border-line bg-white'}`}>
       <div className="flex items-start justify-between gap-2">
@@ -94,6 +102,19 @@ function ProjectCard({ project, templateName, onOpen, onChange }: { project: Scr
           value={project.scheduledDate ?? ''}
           onChange={(event) => changeDate(event.target.value)}
           aria-label={`${title}的拍摄日期`}
+        />
+      </label>
+      <label className="mt-2 block">
+        <span className="mb-1 block text-[11px] text-muted">点赞数回填 <span className="text-muted/70">（发布后填写，留空为未回填）</span></span>
+        <input
+          type="number"
+          min={0}
+          inputMode="numeric"
+          className="input h-8 w-full min-w-0"
+          value={project.likes === undefined ? '' : String(project.likes)}
+          onChange={(event) => changeLikes(event.target.value)}
+          placeholder="未回填"
+          aria-label={`${title}的点赞数`}
         />
       </label>
       <button type="button" className="btn-secondary mt-2 w-full" onClick={toggleShot}>

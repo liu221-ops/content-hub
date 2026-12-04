@@ -439,6 +439,103 @@ async function fetchDouyinDetail(id) {
   }
 }
 
+function coverUrlOf(detail) {
+  const video = detail?.video || {};
+  const lists = [video.cover?.url_list, video.origin_cover?.url_list, video.dynamic_cover?.url_list];
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    const url = list.find((item) => typeof item === 'string' && /^https?:\/\//.test(item));
+    if (url) return url;
+  }
+  return '';
+}
+
+/** 一次无头浏览器会话里批量取多个作品的视频封面，避免每个封面都启一次浏览器。 */
+async function fetchDouyinCovers(ids) {
+  const covers = {};
+  if (!ids.length || typeof WebSocket === 'undefined') return covers;
+  const browser = findBrowser();
+  if (!browser) return covers;
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), 'content-hub-dy-'));
+  const args = [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-blink-features=AutomationControlled',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${profileDir}`,
+    'about:blank',
+  ];
+  if (process.platform === 'linux') args.unshift('--no-sandbox', '--disable-dev-shm-usage', '--disable-setuid-sandbox');
+  const child = spawn(browser, args, { stdio: 'ignore', windowsHide: true });
+  let cdp = null;
+  try {
+    const port = await waitForDevtoolsPort(profileDir);
+    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    cdp = await connectCdp(version.webSocketDebuggerUrl);
+    const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+    await cdp.send('Page.enable', {}, sessionId);
+    for (const id of ids) {
+      try {
+        await cdp.send('Page.navigate', { url: `https://www.douyin.com/video/${id}` }, sessionId);
+        await sleep(1800);
+        const expression = `(async () => {
+          const url = 'https://www.douyin.com/aweme/v1/web/aweme/detail/?aweme_id=${id}&device_platform=webapp&aid=6383';
+          for (let attempt = 0; attempt < 6; attempt += 1) {
+            try {
+              const response = await fetch(url, { credentials: 'include' });
+              if (response.status === 200) {
+                const text = await response.text();
+                if (text.includes('aweme_detail')) return text;
+              }
+            } catch {}
+            await new Promise((resolve) => setTimeout(resolve, 900));
+          }
+          return '';
+        })()`;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            const { result } = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId);
+            if (result?.value) {
+              const cover = coverUrlOf(JSON.parse(result.value)?.aweme_detail);
+              if (cover) {
+                covers[id] = cover;
+                break;
+              }
+            }
+          } catch {
+            // 页面跳转时执行上下文会被销毁，重试
+          }
+          await sleep(700);
+        }
+      } catch {
+        // 单个作品失败不影响其它作品
+      }
+    }
+    return covers;
+  } catch {
+    return covers;
+  } finally {
+    cdp?.close();
+    try {
+      child.kill();
+    } catch {
+      // 忽略结束失败
+    }
+    await sleep(150);
+    try {
+      rmSync(profileDir, { recursive: true, force: true, maxRetries: 2, retryDelay: 200 });
+    } catch {
+      // 临时目录被占用时留给系统清理
+    }
+  }
+}
+
+const coverCache = new Map();
+const COVER_TTL = 6 * 60 * 60 * 1000;
+
 function applyDouyinDetail(result, detail) {
   const desc = String(detail.desc || '')
     .split(/\r?\n/)
@@ -646,6 +743,36 @@ const server = http.createServer(async (req, res) => {
         }
         writeState(state);
         sendJson(res, 200, { ok: true, updatedAt: new Date().toISOString() });
+        return;
+      }
+
+      if (pathname === '/api/covers' && req.method === 'GET') {
+        const ids = (url.searchParams.get('ids') || '')
+          .split(',')
+          .map((item) => item.trim())
+          .filter((id) => /^\d{15,}$/.test(id))
+          .slice(0, 30);
+        if (!ids.length) {
+          sendJson(res, 400, { error: '缺少有效作品 ID' });
+          return;
+        }
+        const now = Date.now();
+        const covers = {};
+        const missing = [];
+        for (const id of ids) {
+          const hit = coverCache.get(id);
+          if (hit && now - hit.at < COVER_TTL) covers[id] = hit.url;
+          else missing.push(id);
+        }
+        if (missing.length) {
+          const fetched = await fetchDouyinCovers(missing);
+          const at = Date.now();
+          for (const [id, cover] of Object.entries(fetched)) {
+            coverCache.set(id, { url: cover, at });
+            covers[id] = cover;
+          }
+        }
+        sendJson(res, 200, { covers });
         return;
       }
 

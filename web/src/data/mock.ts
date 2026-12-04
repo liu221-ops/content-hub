@@ -1,6 +1,7 @@
 // 全部 mock 数据。数据按真实 schema 造，改了字段名要同步 types.ts。
 import type { Topic, Template, Draft } from '../types';
 import type { Profile } from './entities';
+import type { HotWord } from './entities';
 
 export const TODAY = '2026-12-02';
 
@@ -146,6 +147,32 @@ export const seedTemplates: Template[] = [
   },
 ];
 
+/** 模板示例与制作成本：帮助判断这个结构能不能落地，自定义模板没有预置说明。 */
+export type TemplateGuide = { example: string; cost: string };
+
+export const templateGuides: Record<string, TemplateGuide> = {
+  single_feature_test: {
+    example: '「我把会议录音丢给 AI 写周报」：只跑一个真实任务，回放界面证据，最后给出边界判断。',
+    cost: '约 40–60 分钟 · 一人一机，录屏即可',
+  },
+  list_roundup: {
+    example: '「一周 AI 大事」：9 条 × 6 秒，每条一句结论，适合周更。',
+    cost: '约 25–35 分钟 · 截图 + 口播，零外拍',
+  },
+  prompt_card: {
+    example: '「三段提示词卡」：01 目标、02 示例、03 校验，每段一张可截图卡。',
+    cost: '约 30–45 分钟 · 图文即可',
+  },
+  screenshot_opinion: {
+    example: '「20 亿 ARR 背后」：每条结论挂一张来源截图，黄字字幕，全静态。',
+    cost: '约 45–70 分钟 · 主要成本是查来源和核对事实',
+  },
+  effect_first: {
+    example: '「会议录音变周报」：先给成品，再报工时账本，最后拆过程。',
+    cost: '约 40–60 分钟 · 需要真实任务与录屏',
+  },
+};
+
 // 预置的"AI 生成结果"，按 topic+template 返回。只做了前两条的完整体，其余用通用填充。
 export const draftSeeds: Draft[] = [
   {
@@ -231,6 +258,62 @@ export const workShowcase: Record<string, WorkShowcase> = {
   w21: { likes: '19.6万', comments: '3,882', publishedAt: '11-30', heat: 97, coverText: '发布会速览', color: '#42394f' },
   w22: { likes: '10.3万', comments: '2,517', publishedAt: '11-28', heat: 87, coverText: '一个模板', color: '#31514b' },
   w23: { likes: '9.1万', comments: '1,662', publishedAt: '11-27', heat: 85, coverText: '4 个模型同题', color: '#3c4356' },
-  w24: { likes: '4.8万', comments: '812', publishedAt: '11-23', heat: 71, coverText: '新卡拆解', color: '#44403a' },
+  w24: { likes: '', comments: '', publishedAt: '', heat: 71, coverText: '新卡拆解', color: '#44403a' },
   w25: { likes: '8.4万', comments: '1,930', publishedAt: '11-26', heat: 83, coverText: '活不过明年', color: '#4b3844' },
 };
+
+/** 热词不是“趋势标签”，每条都带来源类型、观察时间和判断依据。 */
+export const hotWordSeeds: HotWord[] = [
+  {
+    id: 'hw1',
+    word: 'AI 编程',
+    sourceType: '平台热榜',
+    platform: '抖音',
+    observedAt: '2026-12-03',
+    rank: 3,
+    heat: '986 万',
+    url: 'https://www.douyin.com/search/AI%E7%BC%96%E7%A8%8B',
+    basis: '连续 3 天上榜，且同题作品卡 w13（12 个工具横评）热度 84，说明“横评 + 交付结果”结构还能迁移。',
+  },
+  {
+    id: 'hw2',
+    word: 'AI 视频',
+    sourceType: '平台热榜',
+    platform: '抖音',
+    observedAt: '2026-12-03',
+    rank: 7,
+    heat: '612 万',
+    url: 'https://www.douyin.com/search/AI%E8%A7%86%E9%A2%91',
+    basis: '热度高但近 30 天同类发布密集；适合用“价格/成本”切口，不建议再做纯效果展示。',
+  },
+  {
+    id: 'hw3',
+    word: '智能体',
+    sourceType: '搜索趋势',
+    platform: '百度指数',
+    observedAt: '2026-12-02',
+    heat: '较上周 +38%',
+    url: 'https://index.baidu.com/',
+    basis: '搜索量上升来自“替我上班”类场景；作品卡 w17 已验证该钩子（热度 90），可复用任务实测结构。',
+  },
+  {
+    id: 'hw4',
+    word: 'AI 办公',
+    sourceType: '作品卡归纳',
+    platform: '作品池',
+    observedAt: '2026-11-30',
+    heat: '6 条相关作品',
+    url: 'https://example.com/works/ai-office',
+    basis: '作品池内 6 条相关作品中 4 条采用“工时账本”开场；但企业侧使用场景仍少，选题 4 建议从具体岗位切入。',
+  },
+  {
+    id: 'hw5',
+    word: '提示词',
+    sourceType: '搜索趋势',
+    platform: '小红书',
+    observedAt: '2026-12-01',
+    heat: '较上周 -12%',
+    url: 'https://www.xiaohongshu.com/search_result?keyword=%E6%8F%90%E7%A4%BA%E8%AF%8D',
+    basis: '热度下滑，观点层已被讲透；仅建议作为“横向对比”中的辅助素材，不建议单独成篇。',
+  },
+];

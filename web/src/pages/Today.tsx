@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Decision, DecisionStatus, WorkCard } from '../data/entities';
+import type { Decision, DecisionStatus, HotWord, WorkCard } from '../data/entities';
 import type { ContentFormat } from '../lib/intent';
 import { candidateToTopic } from '../lib/score';
 import type { Candidate } from '../lib/score';
 import type { Template, TemplateId } from '../types';
 import { CandidateCard } from '../components/CandidateCard';
 import { TemplatePicker } from '../components/TemplatePicker';
-import { workShowcase } from '../data/mock';
+import { hotWordSeeds, TODAY, workShowcase } from '../data/mock';
+import { workCovers } from '../data/covers';
 
 type TodayProps = {
   candidates: Candidate[];
@@ -27,6 +28,7 @@ type TodayProps = {
   onDecision: (candidate: Candidate, status: DecisionStatus, reason: string) => void;
   onRestore: (id: string) => void;
   onGoTopics: () => void;
+  onCreateHotWordTopic: (word: HotWord) => void;
 };
 
 const examples = [
@@ -34,10 +36,28 @@ const examples = [
   '想讲 AI 视频生成，给新手一个选择建议',
   '我想把最近的 AI 产品新闻讲得有意思',
 ];
-const hotWords = ['AI 编程', 'AI 视频', '智能体', 'AI 办公', '提示词'];
 const filters = ['全部', '工具实测', '教程方法', '行业事件', '零拍摄'] as const;
+const timeRanges = ['全部', '近7天', '近30天'] as const;
 
-const BASE_CARD_WIDTH = 240;
+/** 返回距离观察日的天数；日期缺失时返回 null，不参与时间筛选 */
+function daysSincePublished(publishedAt: string): number | null {
+  const match = /^(\d{2})-(\d{2})$/.exec(publishedAt);
+  if (!match) return null;
+  const [year, month, day] = TODAY.split('-').map(Number);
+  const date = new Date(year, Number(match[1]) - 1, Number(match[2]));
+  const today = new Date(year, month - 1, day);
+  return Math.round((today.getTime() - date.getTime()) / 86400000);
+}
+
+/** 缺失指标保留为空，不用 0 冒充 */
+const metricText = (value?: string) => value && value.trim() ? value : '—';
+
+/** 从抖音链接里取作品 ID，用于请求原片封面 */
+function douyinIdOf(url: string): string {
+  return /\/video\/(\d{15,})/.exec(url)?.[1] ?? /[?&]modal_id=(\d{15,})/.exec(url)?.[1] ?? '';
+}
+
+const BASE_CARD_WIDTH = 220;
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 1.5;
 const statusText: Record<DecisionStatus, string> = { shoot: '已采用', skip: '已跳过', off: '不符合' };
@@ -62,13 +82,18 @@ export function Today({
   onDecision,
   onRestore,
   onGoTopics,
+  onCreateHotWordTopic,
 }: TodayProps) {
   const [picking, setPicking] = useState<Candidate | null>(null);
   const [pickingWork, setPickingWork] = useState<WorkCard | null>(null);
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateId>('single_feature_test');
   const [working, setWorking] = useState(false);
   const [filter, setFilter] = useState<(typeof filters)[number]>('全部');
+  const [timeRange, setTimeRange] = useState<(typeof timeRanges)[number]>('全部');
   const [expandedWorkId, setExpandedWorkId] = useState<string | null>(null);
+  const [activeHotWordId, setActiveHotWordId] = useState<string | null>(null);
+  const [covers, setCovers] = useState<Record<string, string>>({});
+  const [coversLoading, setCoversLoading] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const poolRef = useRef<HTMLDivElement | null>(null);
@@ -85,12 +110,35 @@ export function Today({
     return () => node.removeEventListener('wheel', handleWheel);
   }, []);
 
+  useEffect(() => {
+    const ids = [...new Set(works.filter((work) => !work.demo && !workCovers[work.id]).map((work) => douyinIdOf(work.url)).filter(Boolean))];
+    if (ids.length === 0) return;
+    let alive = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 120000);
+    setCoversLoading(true);
+    fetch(`/api/covers?ids=${ids.join(',')}`, { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payload) => { if (alive && payload?.covers) setCovers(payload.covers); })
+      .catch(() => {})
+      .finally(() => { if (alive) setCoversLoading(false); window.clearTimeout(timer); });
+    return () => { alive = false; controller.abort(); window.clearTimeout(timer); };
+  }, [works]);
+
   const cardWidth = Math.round(BASE_CARD_WIDTH * zoom);
   const cardScale = cardWidth / BASE_CARD_WIDTH;
 
-  const visibleWorks = useMemo(() => [...works]
-    .filter((work) => filter === '全部' || (filter === '零拍摄' ? work.zeroShot : work.motif === filter))
-    .sort((a, b) => (workShowcase[b.id]?.heat ?? 0) - (workShowcase[a.id]?.heat ?? 0)), [works, filter]);
+  const visibleWorks = useMemo(() => {
+    const maxAge = timeRange === '近7天' ? 7 : timeRange === '近30天' ? 30 : null;
+    return [...works]
+      .filter((work) => filter === '全部' || (filter === '零拍摄' ? work.zeroShot : work.motif === filter))
+      .filter((work) => {
+        if (maxAge === null) return true;
+        const age = daysSincePublished(workShowcase[work.id]?.publishedAt ?? '');
+        return age !== null && age >= 0 && age <= maxAge;
+      })
+      .sort((a, b) => (workShowcase[b.id]?.heat ?? 0) - (workShowcase[a.id]?.heat ?? 0));
+  }, [works, filter, timeRange]);
   const expandedWork = works.find((work) => work.id === expandedWorkId) ?? null;
 
   function pick(candidate: Candidate) {
@@ -116,6 +164,11 @@ export function Today({
   }
 
   const noIdeaSource = ideaCandidates.length > 0 && ideaCandidates.every((candidate) => candidate.sources.length === 0);
+  const activeHotWord = hotWordSeeds.find((word) => word.id === activeHotWordId) ?? null;
+
+  function useHotWord(word: HotWord) {
+    onIntentChange(`我想做一条关于${word.word}的口播视频`);
+  }
 
   return <section className="mx-auto max-w-[1680px]">
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
@@ -127,13 +180,16 @@ export function Today({
       <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] text-[#8998a9]">作品池 {works.length} 条：{works.filter((work) => !work.demo).length} 条真实拆解 + {works.filter((work) => work.demo).length} 条演示样本</span>
     </div>
 
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_268px]">
       <div className="min-w-0">
         <div className="overflow-hidden rounded-[16px] border border-white/10 bg-[#151b24]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
             <div className="flex flex-wrap gap-1.5">{filters.map((item) => <button key={item} onClick={() => setFilter(item)} className={`rounded-full border px-3 py-1 text-[12px] ${filter === item ? 'border-[#7895ff] bg-[#263450] text-white' : 'border-white/10 bg-white/5 text-[#9eabba] hover:text-white'}`}>{item}</button>)}</div>
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-[11px] text-[#738094]">按演示热度 · {visibleWorks.length} 条</span>
+              <span className="text-[11px] text-[#738094]">按演示热度 · {visibleWorks.length} 条{coversLoading ? ' · 封面同步中…' : ''}</span>
+              <div className="flex rounded-full border border-white/10 bg-white/5 p-0.5 text-[11px]">
+                {timeRanges.map((item) => <button key={item} type="button" aria-pressed={timeRange === item} onClick={() => setTimeRange(item)} className={`rounded-full px-2.5 py-1 ${timeRange === item ? 'bg-[#303a49] text-white' : 'text-[#8998a9] hover:text-white'}`}>{item}</button>)}
+              </div>
               <div className="flex rounded-full border border-white/10 bg-white/5 p-0.5 text-[11px]">
                 <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')} className={`flex items-center gap-1 rounded-full px-2.5 py-1 ${view === 'grid' ? 'bg-[#303a49] text-white' : 'text-[#8998a9] hover:text-white'}`}><span aria-hidden="true">▦</span>网格</button>
                 <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')} className={`flex items-center gap-1 rounded-full px-2.5 py-1 ${view === 'list' ? 'bg-[#303a49] text-white' : 'text-[#8998a9] hover:text-white'}`}><span aria-hidden="true">☰</span>列表</button>
@@ -158,21 +214,23 @@ export function Today({
               <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(0, ${cardWidth}px))`, justifyContent: 'start' }}>
                 {visibleWorks.map((work) => {
                   const meta = workShowcase[work.id] ?? { likes: '—', comments: '—', publishedAt: '—', heat: 60, coverText: work.motif, color: '#354052' };
+                  const cover = work.demo ? '' : workCovers[work.id] ?? covers[douyinIdOf(work.url)];
                   return <article key={work.id} className="group relative overflow-hidden rounded-[14px] border border-white/10 bg-[#181e27]">
                     <div className="relative aspect-[16/9] w-full" style={{ backgroundColor: meta.color }}>
+                      {cover && <img src={cover} alt={`${work.title}视频封面`} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
                       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/10" />
-                      <button type="button" className="absolute inset-0 z-10" onClick={() => setExpandedWorkId(expandedWorkId === work.id ? null : work.id)} aria-label={`查看${work.title}的拆解`} />
-                      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-3">
-                        <span className="rounded bg-black/25 px-1.5 py-0.5 text-[10px] text-white/70">抖音 · {work.motif}</span>
+                      <a className="absolute inset-0 z-10" href={work.url} target="_blank" rel="noreferrer" aria-label={work.demo ? `在抖音搜索${work.title}` : `打开抖音原片：${work.title}`} title={work.demo ? '演示样本，打开抖音搜索' : '打开抖音原片'} />
+                      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-3 transition-opacity duration-150 group-hover:opacity-0">
+                        <span className={`rounded px-1.5 py-0.5 text-[10px] ${work.demo ? 'bg-black/45 text-white/75' : 'bg-black/25 text-white/70'}`}>抖音 · {work.demo ? '演示样本' : '原片'} · {work.motif}</span>
                         <span className="rounded-full bg-[#dbe5ff] px-2 py-0.5 text-[11px] font-medium text-[#1b2b4d]">热度 {meta.heat}</span>
                       </div>
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-3">
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-3 transition-opacity duration-150 group-hover:opacity-0">
                         <div className="line-clamp-1 font-semibold tracking-tight text-white" style={{ fontSize: `${Math.round(18 * cardScale)}px` }}>{meta.coverText}</div>
                         <div className="mt-0.5 line-clamp-1 text-[11px] text-white/75">{work.title}</div>
-                        <div className="mt-0.5 truncate text-[10px] text-white/50">{work.account} · {work.followers} 粉丝 · {meta.publishedAt}</div>
+                        <div className="mt-0.5 truncate text-[10px] text-white/50">{work.account} · {work.followers} 粉丝 · {metricText(meta.publishedAt)}{!meta.likes?.trim() && <span className="ml-1 rounded border border-amber-300/40 px-1 text-[9px] text-amber-200">指标待回填</span>}<span className="ml-1 text-white/45">{work.demo ? '搜索 ↗' : '原片 ↗'}</span></div>
                       </div>
-                      <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-end bg-[#0c1118]/88 p-2.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
-                        <div className="text-[11px] text-white/80">赞 {meta.likes} · 评 {meta.comments} · {work.durationS}s · 可迁移 {work.transferability}/5</div>
+                      <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-end bg-[#0c1118]/95 p-2.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+                        <div className="text-[11px] text-white/80">赞 {metricText(meta.likes)} · 评 {metricText(meta.comments)} · {work.durationS}s · 可迁移 {work.transferability}/5</div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-white/60"><span>{work.hookType}</span><span>·</span><span>{work.layer}</span>{work.zeroShot && <span className="rounded border border-emerald-300/25 px-1 text-[#91d9b6]">零拍摄</span>}{work.demo && <span className="rounded border border-white/20 px-1">演示</span>}</div>
                         <div className="mt-2 flex gap-2"><button type="button" className="pointer-events-auto flex-1 rounded-md border border-white/25 px-2 py-1 text-[11px] text-white hover:bg-white/10" onClick={() => setExpandedWorkId(expandedWorkId === work.id ? null : work.id)}>{expandedWorkId === work.id ? '收起拆解' : '看拆解'}</button><button type="button" className="pointer-events-auto flex-1 rounded-md bg-[#dbe5ff] px-2 py-1 text-[11px] font-medium text-[#1b2b4d] hover:bg-white disabled:cursor-not-allowed disabled:opacity-35" disabled={!work.templateId} title={!work.templateId ? '该作品结构暂不建议复用' : undefined} onClick={() => pickWork(work)}>用这个结构</button></div>
                       </div>
@@ -203,7 +261,7 @@ export function Today({
                       return <tr key={work.id} className="border-b border-white/5 last:border-0 hover:bg-white/5">
                         <td className="num px-3 py-2 font-medium text-[#9eb3ff]">{meta.heat}</td>
                         <td className="whitespace-nowrap px-3 py-2"><span className="text-[#d5deec]">{work.account}</span><span className="ml-1.5 text-[10px] text-[#738094]">{work.followers}</span></td>
-                        <td className="px-3 py-2 text-[#e8edf4]">{work.title}{work.demo && <span className="ml-1.5 rounded border border-white/15 px-1 py-0.5 text-[10px] text-[#8e9aab]">演示</span>}{work.zeroShot && <span className="ml-1.5 rounded border border-emerald-300/20 bg-emerald-300/10 px-1 py-0.5 text-[10px] text-[#91d9b6]">零拍摄</span>}</td>
+                        <td className="px-3 py-2 text-[#e8edf4]"><a href={work.url} target="_blank" rel="noreferrer" className="hover:text-[#a1b9ff] hover:underline" onClick={(event) => event.stopPropagation()}>{work.title} <span className="text-[#7f8ea3]">↗</span></a>{work.demo && <span className="ml-1.5 rounded border border-white/15 px-1 py-0.5 text-[10px] text-[#8e9aab]">演示</span>}{work.zeroShot && <span className="ml-1.5 rounded border border-emerald-300/20 bg-emerald-300/10 px-1 py-0.5 text-[10px] text-[#91d9b6]">零拍摄</span>}{!meta.likes?.trim() && <span className="ml-1.5 rounded border border-amber-300/30 px-1 py-0.5 text-[10px] text-amber-200">指标待回填</span>}</td>
                         <td className="num whitespace-nowrap px-3 py-2 text-[#8e9aab]">{work.durationS}s</td>
                         <td className="num whitespace-nowrap px-3 py-2 text-[#8e9aab]">{work.cutsPerMin}</td>
                         <td className="whitespace-nowrap px-3 py-2 text-[#8e9aab]">{work.hookType}</td>
@@ -220,8 +278,8 @@ export function Today({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-4 py-2 text-[10px] text-[#667487]">
-            <span>{view === 'grid' ? '滚轮上下浏览爆款 · Ctrl / ⌘ + 滚轮缩放卡片' : '滚轮上下浏览 · 可纵向对比时长、切镜、钩子与可迁移性'}</span>
-            <span className="num">{view === 'grid' ? `缩放范围 ${Math.round(MIN_ZOOM * 100)}%–${Math.round(MAX_ZOOM * 100)}%` : '列表视图'}</span>
+            <span>{view === 'grid' ? '点卡片打开抖音原片 · 悬停可看拆解/用结构 · Ctrl / ⌘ + 滚轮缩放' : '点标题打开抖音原片 · 可纵向对比时长、切镜、钩子与可迁移性'}</span>
+            <span className="num">{view === 'grid' ? `缩放范围 ${Math.round(MIN_ZOOM * 100)}%–${Math.round(MAX_ZOOM * 100)}% · 封面为抖音原片封面` : '演示样本跳转抖音搜索'}</span>
           </div>
         </div>
       </div>
@@ -234,7 +292,24 @@ export function Today({
           <div className="mt-2 flex items-center justify-between gap-2"><select aria-label="内容形态" className="rounded-full border border-white/10 bg-[#27303c] px-2.5 py-1 text-[11px] text-[#d5deec] outline-none" value={contentFormat} onChange={(event) => onFormatChange(event.target.value as ContentFormat)}><option value="口播视频">口播视频</option><option value="图文">图文</option></select><button className="rounded-full bg-[#ecf1ff] px-4 py-1.5 text-[12px] font-semibold text-[#1b2b4d] hover:bg-white disabled:opacity-40" onClick={submit} disabled={!intent.trim() || working}>{working ? '整理中…' : '生成切口 ↗'}</button></div>
           <div className="mt-3 flex flex-wrap gap-1.5">{examples.slice(0, 2).map((example, index) => <button key={example} onClick={() => onIntentChange(example)} className="rounded-full border border-white/10 px-2 py-1 text-[10px] text-[#9eabba] hover:text-white">{index === 0 ? '工具实测' : '新手选择建议'}</button>)}</div>
         </div>
-        <div className="rounded-[14px] border border-white/10 bg-[#181e27] p-4"><div className="text-[12px] font-medium text-[#d5deec]">热词辅助</div><p className="mt-1 text-[11px] text-[#738094]">只提供方向，不替代已验证的爆款参考。</p><div className="mt-3 flex flex-wrap gap-2">{hotWords.map((word) => <button key={word} onClick={() => onIntentChange(`我想做一条关于${word}的口播视频`)} className="rounded-full bg-white/5 px-2.5 py-1 text-[11px] text-[#a9b6c6] hover:bg-white/10 hover:text-white">#{word}</button>)}</div></div>
+        <div className="rounded-[14px] border border-white/10 bg-[#181e27] p-4">
+          <div className="text-[12px] font-medium text-[#d5deec]">热词辅助</div>
+          <p className="mt-1 text-[11px] text-[#738094]">只提供方向，不替代已验证的爆款参考。点词可查看出处与观察时间。</p>
+          <div className="mt-3 flex flex-wrap gap-2">{hotWordSeeds.map((word) => <button key={word.id} onClick={() => setActiveHotWordId(activeHotWordId === word.id ? null : word.id)} aria-pressed={activeHotWordId === word.id} className={`rounded-full px-2.5 py-1 text-[11px] ${activeHotWordId === word.id ? 'bg-[#33415a] text-white' : 'bg-white/5 text-[#a9b6c6] hover:bg-white/10 hover:text-white'}`}>#{word.word}</button>)}</div>
+          {activeHotWord && <div className="mt-3 rounded-md border border-white/10 bg-[#151b24] p-3 text-[11px] leading-5 text-[#a9b6c6]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[12px] font-medium text-white">#{activeHotWord.word}</span>
+              <span className="rounded border border-white/15 px-1.5 py-0.5 text-[10px] text-[#9eb3ff]">{activeHotWord.sourceType}</span>
+            </div>
+            <div className="mt-1 text-[#738094]">{activeHotWord.platform} · 观察于 {activeHotWord.observedAt}{activeHotWord.rank ? ` · 第 ${activeHotWord.rank} 位` : ''}{activeHotWord.heat ? ` · ${activeHotWord.heat}` : ''}</div>
+            <p className="mt-2 text-[#cfd7e2]">依据：{activeHotWord.basis}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <a className="text-[#a1b9ff] hover:underline" href={activeHotWord.url} target="_blank" rel="noreferrer">查看出处 ↗</a>
+              <button className="text-[#dbe5ff] hover:underline" onClick={() => useHotWord(activeHotWord)}>带入输入框 →</button>
+              <button className="text-[#9eb3ff] hover:underline" onClick={() => onCreateHotWordTopic(activeHotWord)}>先建话题（暂无样本）→</button>
+            </div>
+          </div>}
+        </div>
         <div className="rounded-[14px] border border-white/10 p-4 text-[11px] leading-5 text-[#738094]">推荐逻辑：先看内容是否已经验证，再看结构能否迁移。最终稿由你编辑，产品不保证成片相似度或播放表现。</div>
       </aside>
     </div>

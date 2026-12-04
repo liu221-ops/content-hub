@@ -7,7 +7,7 @@ export default {
         ink: '#111',
         muted: '#6b7280',
         line: '#eeeeee',
-        brand: '#2563eb',
+        brand: 'rgb(var(--brand) / <alpha-value>)',
         card: '#fafafa',
       },
       fontFamily: {

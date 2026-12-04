@@ -1,6 +1,6 @@
 // 工作区状态：优先读写本地 Node 服务（server/data.json），
 // 服务没启动时降级到 localStorage，保证页面仍可用。
-import { clusterSeeds, materialSeeds } from '../data/entities';
+import { accountSeed, clusterSeeds, materialSeeds } from '../data/entities';
 import type { AppState, WorkCard } from '../data/entities';
 import type { Template } from '../types';
 import { ipProfile, seedTemplates } from '../data/mock';
@@ -9,6 +9,7 @@ import { works as seedWorks } from '../data/works';
 const LOCAL_KEY = 'content-hub:v1:app-state';
 
 export const defaultState: AppState = {
+  account: { ...accountSeed, platforms: [...accountSeed.platforms] },
   profile: {
     ...ipProfile,
     banned: [...ipProfile.banned],
@@ -56,7 +57,13 @@ function mergeTemplates(stored: Template[]): Template[] {
 function normalize(input: unknown): AppState {
   const raw = (input ?? {}) as Partial<AppState>;
   const profile = (raw.profile ?? {}) as Partial<AppState['profile']>;
+  const account = (raw.account ?? {}) as Partial<AppState['account']>;
   return {
+    account: {
+      ...defaultState.account,
+      ...account,
+      platforms: Array.isArray(account.platforms) ? account.platforms : [...defaultState.account.platforms],
+    },
     profile: {
       ...defaultState.profile,
       ...profile,
