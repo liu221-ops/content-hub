@@ -80,7 +80,7 @@ export const topics: Topic[] = [
   },
 ];
 
-export const templates: Template[] = [
+export const seedTemplates: Template[] = [
   {
     id: 'single_feature_test',
     name: '单功能实测线',
@@ -219,4 +219,18 @@ export const workShowcase: Record<string, WorkShowcase> = {
   w9: { likes: '2.1万', comments: '518', publishedAt: '11-28', heat: 55, coverText: 'Harness 拆解', color: '#394a3e' },
   w10: { likes: '1.8万', comments: '366', publishedAt: '08-12', heat: 52, coverText: 'ES 与 Lucene', color: '#38465b' },
   w11: { likes: '7.4万', comments: '1,025', publishedAt: '11-26', heat: 82, coverText: '测评发布会', color: '#53405a' },
+  w12: { likes: '11.2万', comments: '2,043', publishedAt: '11-30', heat: 89, coverText: '接进工作流', color: '#2f4657' },
+  w13: { likes: '9.8万', comments: '1,764', publishedAt: '11-28', heat: 84, coverText: '12 个工具横评', color: '#3d4c3a' },
+  w14: { likes: '6.7万', comments: '1,318', publishedAt: '11-27', heat: 78, coverText: '财报变口播', color: '#4a3f5c' },
+  w15: { likes: '8.1万', comments: '2,911', publishedAt: '11-26', heat: 81, coverText: 'AI 与程序员', color: '#554433' },
+  w16: { likes: '7.9万', comments: '1,486', publishedAt: '11-25', heat: 76, coverText: '旧笔记本跑模型', color: '#33505a' },
+  w17: { likes: '13.6万', comments: '2,675', publishedAt: '11-30', heat: 90, coverText: '智能体替我上班', color: '#4f3c47' },
+  w18: { likes: '16.8万', comments: '3,420', publishedAt: '11-29', heat: 94, coverText: '别只学提示词', color: '#3f4a33' },
+  w19: { likes: '14.2万', comments: '2,208', publishedAt: '11-29', heat: 93, coverText: '一周 AI 大事', color: '#56432f' },
+  w20: { likes: '5.4万', comments: '903', publishedAt: '11-24', heat: 72, coverText: '钱投给了谁', color: '#37414f' },
+  w21: { likes: '19.6万', comments: '3,882', publishedAt: '11-30', heat: 97, coverText: '发布会速览', color: '#42394f' },
+  w22: { likes: '10.3万', comments: '2,517', publishedAt: '11-28', heat: 87, coverText: '一个模板', color: '#31514b' },
+  w23: { likes: '9.1万', comments: '1,662', publishedAt: '11-27', heat: 85, coverText: '4 个模型同题', color: '#3c4356' },
+  w24: { likes: '4.8万', comments: '812', publishedAt: '11-23', heat: 71, coverText: '新卡拆解', color: '#44403a' },
+  w25: { likes: '8.4万', comments: '1,930', publishedAt: '11-26', heat: 83, coverText: '活不过明年', color: '#4b3844' },
 };

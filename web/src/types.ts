@@ -1,11 +1,7 @@
 // 全部类型定义。AI 实现时严格按此，不要增删字段。
 
-export type TemplateId =
-  | 'single_feature_test'   // 单功能实测线
-  | 'list_roundup'          // 清单速览
-  | 'prompt_card'           // 提示词卡三段式
-  | 'screenshot_opinion'    // 截图观点片
-  | 'effect_first';         // 效果前置 + 工时账本
+/** 模板 id：内置 5 个 + 用户新建（custom_ 前缀），故用 string 承载 */
+export type TemplateId = string;
 
 export type Motif =
   | '工具实测' | '产品发布' | '行业事件' | '教程方法'

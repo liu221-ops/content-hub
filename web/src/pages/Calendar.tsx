@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import type { ScriptProject } from '../data/entities';
-import { templates } from '../data/mock';
+import type { Template } from '../types';
 
 type CalendarProps = {
   projects: ScriptProject[];
+  templates: Template[];
   onOpen: (project: ScriptProject) => void;
   onChange: (project: ScriptProject) => void;
 };
@@ -44,11 +45,11 @@ function getProjectTitle(project: ScriptProject) {
   return project.draft.titles[project.draft.selectedTitle] || project.topic.title;
 }
 
-function getTemplateName(project: ScriptProject) {
+function getTemplateName(project: ScriptProject, templates: Template[]) {
   return templates.find((template) => template.id === project.templateId)?.name ?? '未命名模板';
 }
 
-function ProjectCard({ project, onOpen, onChange }: { project: ScriptProject } & Pick<CalendarProps, 'onOpen' | 'onChange'>) {
+function ProjectCard({ project, templateName, onOpen, onChange }: { project: ScriptProject; templateName: string } & Pick<CalendarProps, 'onOpen' | 'onChange'>) {
   const title = getProjectTitle(project);
   const isShot = project.status === 'shot';
 
@@ -84,7 +85,7 @@ function ProjectCard({ project, onOpen, onChange }: { project: ScriptProject } &
           {statusNames[project.status]}
         </span>
       </div>
-      <div className="mt-1 text-[11px] text-muted">{getTemplateName(project)}</div>
+      <div className="mt-1 text-[11px] text-muted">{templateName}</div>
       <label className="mt-3 block">
         <span className="mb-1 block text-[11px] text-muted">拍摄日期</span>
         <input
@@ -102,7 +103,7 @@ function ProjectCard({ project, onOpen, onChange }: { project: ScriptProject } &
   );
 }
 
-export function Calendar({ projects, onOpen, onChange }: CalendarProps) {
+export function Calendar({ projects, templates, onOpen, onChange }: CalendarProps) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const weekDays = useMemo(() => weekDayNames.map((name, index) => ({ name, date: addDays(weekStart, index) })), [weekStart]);
   const projectsByDate = useMemo(() => {
@@ -162,7 +163,7 @@ export function Calendar({ projects, onOpen, onChange }: CalendarProps) {
                   </div>
                   <div className="space-y-2">
                     {dayProjects.map((project) => (
-                      <ProjectCard key={project.id} project={project} onOpen={onOpen} onChange={onChange} />
+                      <ProjectCard key={project.id} project={project} templateName={getTemplateName(project, templates)} onOpen={onOpen} onChange={onChange} />
                     ))}
                     {dayProjects.length === 0 && <p className="py-7 text-center text-[11px] text-muted">暂无安排</p>}
                   </div>
@@ -181,7 +182,7 @@ export function Calendar({ projects, onOpen, onChange }: CalendarProps) {
         {unscheduled.length > 0 ? (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {unscheduled.map((project) => (
-              <ProjectCard key={project.id} project={project} onOpen={onOpen} onChange={onChange} />
+              <ProjectCard key={project.id} project={project} templateName={getTemplateName(project, templates)} onOpen={onOpen} onChange={onChange} />
             ))}
           </div>
         ) : (

@@ -32,3 +32,21 @@ body {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
 }
+
+.pool-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #3a465a transparent;
+}
+
+.pool-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.pool-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: #3a465a;
+}
+
+.pool-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}

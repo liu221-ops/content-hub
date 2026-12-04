@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { templates, workShowcase } from './data/mock';
+import { workShowcase } from './data/mock';
 import type { AppState, DecisionStatus, ScriptProject, WorkCard } from './data/entities';
 import { ideasFromIntent } from './lib/intent';
 import type { ContentFormat } from './lib/intent';
@@ -14,7 +14,7 @@ import { Settings } from './pages/Settings';
 import { Today } from './pages/Today';
 import { Works } from './pages/Works';
 import type { WorksTab } from './pages/Works';
-import type { Layer, Motif, Page, TemplateId, Topic } from './types';
+import type { Layer, Motif, Page, Template, TemplateId, Topic } from './types';
 
 const pageNames: Record<Page, string> = { today: '创作', works: '作品卡', editor: '我的草稿', calendar: '拍摄日历', settings: '账号设置' };
 
@@ -68,7 +68,7 @@ export default function App() {
   }, [submittedIntent, contentFormat, context, decided]);
 
   const activeProject = state.projects.find((project) => project.id === state.activeProjectId) ?? null;
-  const activeTemplate = templates.find((item) => item.id === activeProject?.templateId) ?? null;
+  const activeTemplate = state.templates.find((item) => item.id === activeProject?.templateId) ?? null;
 
   function recordDecision(candidate: Candidate, status: DecisionStatus, reason: string) {
     const decision = {
@@ -88,7 +88,8 @@ export default function App() {
   function createProject(topic: Topic, templateId: TemplateId, sourceWorkId?: string) {
     const id = newId();
     const now = new Date().toISOString();
-    const draft = generateDraft(topic, templates.find((item) => item.id === templateId)!);
+    const template = state.templates.find((item) => item.id === templateId) ?? state.templates[0];
+    const draft = generateDraft(topic, template);
     const project: ScriptProject = {
       id,
       topic,
@@ -127,6 +128,15 @@ export default function App() {
 
   function updateProject(next: ScriptProject) {
     setState((previous) => ({ ...previous, projects: previous.projects.map((project) => project.id === next.id ? next : project) }));
+  }
+
+  function saveTemplate(next: Template) {
+    setState((previous) => ({
+      ...previous,
+      templates: previous.templates.some((item) => item.id === next.id)
+        ? previous.templates.map((item) => item.id === next.id ? next : item)
+        : [...previous.templates, next],
+    }));
   }
 
   function openProject(project: ScriptProject) {
@@ -170,6 +180,7 @@ export default function App() {
               ideaCandidates={ideaCandidates}
               decisions={state.decisions}
               works={state.workCards}
+              templates={state.templates}
               intent={intent}
               submittedIntent={submittedIntent}
               contentFormat={contentFormat}
@@ -190,6 +201,7 @@ export default function App() {
               cards={state.workCards}
               materials={state.materials}
               clusters={state.clusters}
+              templates={state.templates}
               onCardsChange={(next) => setState((previous) => ({ ...previous, workCards: next }))}
               onMaterialsChange={(next) => setState((previous) => ({ ...previous, materials: next }))}
               onClustersChange={(next) => setState((previous) => ({ ...previous, clusters: next }))}
@@ -199,8 +211,8 @@ export default function App() {
           {page === 'editor' && activeProject && activeTemplate && (
             <Editor key={activeProject.id} project={activeProject} template={activeTemplate} profile={state.profile} onChange={updateProject} onBack={() => setPage('today')} />
           )}
-          {page === 'calendar' && <Calendar projects={state.projects} onOpen={openProject} onChange={updateProject} />}
-          {page === 'settings' && <Settings profile={state.profile} onChange={(value) => setState((previous) => ({ ...previous, profile: value }))} />}
+          {page === 'calendar' && <Calendar projects={state.projects} templates={state.templates} onOpen={openProject} onChange={updateProject} />}
+          {page === 'settings' && <Settings profile={state.profile} templates={state.templates} projects={state.projects} onChange={(value) => setState((previous) => ({ ...previous, profile: value }))} onTemplateSave={saveTemplate} />}
           <div className={`mx-auto mt-12 max-w-6xl border-t pt-3 text-[11px] ${page === 'today' ? 'border-white/10 text-white/35' : 'border-line text-muted'}`}>演示原型 · 首页互动指标与生成脚本为模拟内容 · 发布前核查事实与来源</div>
         </main>
       </div>

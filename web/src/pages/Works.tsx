@@ -1,8 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { TemplateId } from '../types';
+import type { Template, TemplateId } from '../types';
 import type { Material, TopicCluster, WorkCard } from '../data/entities';
-import { templates } from '../data/mock';
 import { newId } from '../lib/storage';
 import { isHttpUrl } from '../lib/url';
 import { Materials } from './Materials';
@@ -18,7 +17,7 @@ const filters: { key: Filter; label: string }[] = [
   { key: 'reusable', label: '可迁移 ≥4' },
 ];
 
-function templateName(id: TemplateId | null) {
+function templateName(id: TemplateId | null, templates: Template[]) {
   if (!id) return '—';
   return templates.find((t) => t.id === id)?.name ?? '—';
 }
@@ -102,7 +101,7 @@ function FormField({ label, className, children }: { label: string; className?: 
   );
 }
 
-function WorkCardForm({ initial, onSave, onCancel }: { initial: WorkCard | null; onSave: (card: WorkCard) => void; onCancel: () => void }) {
+function WorkCardForm({ initial, templates, onSave, onCancel }: { initial: WorkCard | null; templates: Template[]; onSave: (card: WorkCard) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState<CardDraft>(() => toCardDraft(initial));
   const [error, setError] = useState('');
 
@@ -240,13 +239,14 @@ type WorksProps = {
   cards: WorkCard[];
   materials: Material[];
   clusters: TopicCluster[];
+  templates: Template[];
   onCardsChange: (next: WorkCard[]) => void;
   onMaterialsChange: (next: Material[]) => void;
   onClustersChange: (next: TopicCluster[]) => void;
   onAdopt: (work: WorkCard, templateId: TemplateId) => void;
 };
 
-export function Works({ tab, onTabChange, cards, materials, clusters, onCardsChange, onMaterialsChange, onClustersChange, onAdopt }: WorksProps) {
+export function Works({ tab, onTabChange, cards, materials, clusters, templates, onCardsChange, onMaterialsChange, onClustersChange, onAdopt }: WorksProps) {
   const [filter, setFilter] = useState<Filter>('all');
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<WorkCard | 'new' | null>(null);
@@ -320,7 +320,7 @@ export function Works({ tab, onTabChange, cards, materials, clusters, onCardsCha
             <div>
               <div className="flex flex-wrap items-baseline gap-3">
                 <h1 className="text-[20px] font-semibold tracking-tight">作品卡库</h1>
-                <span className="text-[12px] text-muted">{stats.total} 条已拆 · 种子 11 条均已看过首帧和联系表</span>
+                <span className="text-[12px] text-muted">{stats.total} 条 · {cards.filter((card) => !card.demo).length} 条真实拆解 · {cards.filter((card) => card.demo).length} 条演示样本</span>
               </div>
               <p className="mt-1 text-[13px] text-muted">
                 商单 {stats.sponsored} 条（{sponsoredRate}%）· 零拍摄可复用 {stats.zeroShot} 条 · 可迁移 ≥4 的 {stats.reusable} 条
@@ -343,6 +343,7 @@ export function Works({ tab, onTabChange, cards, materials, clusters, onCardsCha
             <WorkCardForm
               key={editing === 'new' ? 'new' : editing.id}
               initial={editing === 'new' ? null : editing}
+              templates={templates}
               onSave={saveCard}
               onCancel={() => setEditing(null)}
             />
@@ -373,6 +374,7 @@ export function Works({ tab, onTabChange, cards, materials, clusters, onCardsCha
                       <td className="whitespace-nowrap px-3 py-2 font-medium">{w.account}</td>
                       <td className="px-3 py-2">
                         <span className="text-ink">{w.title}</span>
+                        {w.demo && <span className="ml-1.5 rounded border border-line px-1 py-0.5 text-[10px] text-muted">演示</span>}
                         {w.zeroShot && <span className="ml-1.5 rounded border border-emerald-300 bg-emerald-50 px-1 py-0.5 text-[10px] text-emerald-700">零拍摄</span>}
                       </td>
                       <td className="num whitespace-nowrap px-3 py-2 text-muted">{w.durationS}s</td>
@@ -401,7 +403,7 @@ export function Works({ tab, onTabChange, cards, materials, clusters, onCardsCha
                         <td colSpan={9} className="px-3 py-3">
                           <div className="flex flex-wrap gap-x-6 gap-y-1 text-[12px]">
                             <span><span className="text-muted">结论 · </span>{w.summary || '—'}</span>
-                            <span><span className="text-muted">对应模板 · </span>{templateName(w.templateId)}</span>
+                            <span><span className="text-muted">对应模板 · </span>{templateName(w.templateId, templates)}</span>
                             <span><span className="text-muted">节奏 · </span>{w.pacing}（中位镜头 {w.medianShotS}s）</span>
                             {w.evidence && <span><span className="text-muted">证据 · </span>{w.evidence}</span>}
                             {w.notes && <span><span className="text-muted">备注 · </span>{w.notes}</span>}
