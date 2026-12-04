@@ -7,11 +7,11 @@ export const themeOptions: { key: ThemeMode; label: string; desc: string; icon: 
   { key: 'system', label: '跟随系统', desc: '按系统外观切换', icon: '⌘' },
 ];
 
-export const accentOptions: { key: AccentKey; label: string; rgb: string; swatch: string }[] = [
-  { key: 'blue', label: '品牌蓝', rgb: '93 127 255', swatch: '#5d7fff' },
-  { key: 'violet', label: '创意紫', rgb: '139 92 246', swatch: '#8b5cf6' },
-  { key: 'teal', label: '青绿', rgb: '13 148 136', swatch: '#0d9488' },
-  { key: 'orange', label: '活力橙', rgb: '234 88 12', swatch: '#ea580c' },
+export const accentOptions: { key: AccentKey; label: string; rgb: string; softRgb: string; swatch: string }[] = [
+  { key: 'blue', label: '品牌蓝', rgb: '93 127 255', softRgb: '125 160 255', swatch: '#5d7fff' },
+  { key: 'violet', label: '创意紫', rgb: '139 92 246', softRgb: '167 139 250', swatch: '#8b5cf6' },
+  { key: 'teal', label: '青绿', rgb: '13 148 136', softRgb: '45 212 191', swatch: '#0d9488' },
+  { key: 'orange', label: '活力橙', rgb: '234 88 12', softRgb: '251 146 60', swatch: '#ea580c' },
 ];
 
 const MODE_KEY = 'content-hub-theme-mode';
@@ -51,4 +51,5 @@ export function applyTheme(mode: ThemeMode, accent: AccentKey) {
   document.documentElement.dataset.theme = resolved;
   const option = accentOptions.find((item) => item.key === accent) ?? accentOptions[0];
   document.documentElement.style.setProperty('--brand', option.rgb);
+  document.documentElement.style.setProperty('--brand-soft', option.softRgb);
 }

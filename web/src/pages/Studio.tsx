@@ -100,7 +100,7 @@ export function Studio({ projects, clusters, templates, activeProjectId, onOpenP
       <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-muted">
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-px w-6 bg-[#9fb3d8]" />话题 → 脚本</span>
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-px w-6 border-t border-dashed border-[#9fb3d8]" />自由选题 / 作品改造</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-px w-6 bg-[#5d7fff]" />脚本 → 排期</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-px w-6 bg-brand" />脚本 → 排期</span>
         <span className="ml-auto">{projects.length} 个脚本 · {clusters.length} 个话题 · {scheduledCount} 个已排期</span>
       </div>
 
@@ -120,11 +120,11 @@ export function Studio({ projects, clusters, templates, activeProjectId, onOpenP
                   <path
                     d={`M ${line.x1} ${line.y1} C ${line.x1 + 70} ${line.y1}, ${line.x2 - 70} ${line.y2}, ${line.x2} ${line.y2}`}
                     fill="none"
-                    stroke={line.blue ? '#5d7fff' : '#9fb3d8'}
+                    stroke={line.blue ? 'rgb(var(--brand))' : '#9fb3d8'}
                     strokeWidth={line.blue ? 1.8 : 1.3}
                     strokeDasharray={line.dashed ? '5 5' : undefined}
                   />
-                  <circle cx={line.x2} cy={line.y2} r={3} fill={line.blue ? '#5d7fff' : '#9fb3d8'} />
+                  <circle cx={line.x2} cy={line.y2} r={3} fill={line.blue ? 'rgb(var(--brand))' : '#9fb3d8'} />
                 </g>
               ))}
             </svg>

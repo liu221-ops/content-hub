@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Template, TemplateId } from '../types';
 import type { Material, TopicCluster, WorkCard } from '../data/entities';
@@ -236,9 +236,8 @@ function WorkCardForm({ initial, templates, onSave, onCancel }: { initial: WorkC
 type WorksProps = {
   tab: WorksTab;
   onTabChange: (tab: WorksTab) => void;
-  /** 顶部导航传入的作品分类，用于二级检索 */
-  category: string;
-  onCategoryChange: (category: string) => void;
+  /** 从首页背景图定位到对应作品 */
+  focus?: { workId: string; query: string; category: string } | null;
   cards: WorkCard[];
   materials: Material[];
   clusters: TopicCluster[];
@@ -249,11 +248,20 @@ type WorksProps = {
   onAdopt: (work: WorkCard, templateId: TemplateId) => void;
 };
 
-export function Works({ tab, onTabChange, category, onCategoryChange, cards, materials, clusters, templates, onCardsChange, onMaterialsChange, onClustersChange, onAdopt }: WorksProps) {
+export function Works({ tab, onTabChange, focus, cards, materials, clusters, templates, onCardsChange, onMaterialsChange, onClustersChange, onAdopt }: WorksProps) {
   const [filter, setFilter] = useState<Filter>('all');
+  const [category, setCategory] = useState('全部');
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<WorkCard | 'new' | null>(null);
+
+  useEffect(() => {
+    if (!focus) return;
+    setFilter('all');
+    setCategory(focus.category || '全部');
+    setQuery(focus.query);
+    setOpenId(focus.workId);
+  }, [focus]);
 
   const stats = useMemo(() => {
     const total = cards.length;
@@ -348,17 +356,28 @@ export function Works({ tab, onTabChange, category, onCategoryChange, cards, mat
             </div>
           </div>
 
+          <div className="mb-3 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] text-muted">二级检索</span>
+            {['全部', ...motifs].map((motif) => (
+              <button
+                key={motif}
+                type="button"
+                onClick={() => setCategory(motif)}
+                aria-pressed={category === motif}
+                className={`rounded-full border px-2.5 py-1 text-[12px] transition ${category === motif ? 'border-brand bg-blue-50 font-medium text-brand' : 'border-line bg-white text-muted hover:text-ink'}`}
+              >
+                {motif}
+              </button>
+            ))}
+          </div>
+
           <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white p-2">
             <div className="relative min-w-[220px] flex-1 sm:max-w-[380px]">
               <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-muted" aria-hidden="true">⌕</span>
-              <input className="input h-9 w-full pl-8" placeholder="二级检索：标题 / 账号 / 钩子 / 摘要" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="作品卡二级检索" />
+              <input className="input h-9 w-full pl-8" placeholder="搜索标题 / 账号 / 钩子 / 摘要" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="作品卡关键词检索" />
             </div>
-            <select className="input h-9 w-auto min-w-[128px]" value={category} onChange={(event) => onCategoryChange(event.target.value)} aria-label="作品分类">
-              <option value="全部">全部分类</option>
-              {motifs.map((motif) => <option key={motif} value={motif}>{motif}</option>)}
-            </select>
             <span className="text-[11px] text-muted">命中 {list.length} 条</span>
-            {(category !== '全部' || query.trim()) && <button type="button" className="text-[11px] text-brand hover:underline" onClick={() => { setQuery(''); onCategoryChange('全部'); }}>清除筛选</button>}
+            {(category !== '全部' || query.trim()) && <button type="button" className="text-[11px] text-brand hover:underline" onClick={() => { setQuery(''); setCategory('全部'); }}>清除筛选</button>}
           </div>
 
           {editing && (

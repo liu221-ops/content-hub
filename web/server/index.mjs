@@ -441,7 +441,8 @@ async function fetchDouyinDetail(id) {
 
 function coverUrlOf(detail) {
   const video = detail?.video || {};
-  const lists = [video.cover?.url_list, video.origin_cover?.url_list, video.dynamic_cover?.url_list];
+  // 优先原始封面，避免 330px 缩略图被拉成横幅背景后发糊
+  const lists = [video.origin_cover?.url_list, video.cover?.url_list, video.dynamic_cover?.url_list];
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     const url = list.find((item) => typeof item === 'string' && /^https?:\/\//.test(item));

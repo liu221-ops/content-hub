@@ -8,6 +8,7 @@ export default {
         muted: '#6b7280',
         line: '#eeeeee',
         brand: 'rgb(var(--brand) / <alpha-value>)',
+        'brand-soft': 'rgb(var(--brand-soft) / <alpha-value>)',
         card: '#fafafa',
       },
       fontFamily: {

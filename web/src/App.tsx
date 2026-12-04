@@ -8,7 +8,7 @@ import type { Candidate } from './lib/score';
 import { generateDraft } from './lib/generate';
 import { newId } from './lib/storage';
 import { defaultState, loadState, saveState } from './lib/store';
-import { applyTheme, readTheme, saveTheme } from './lib/theme';
+import { applyTheme, readTheme, resolveTheme, saveTheme } from './lib/theme';
 import type { AccentKey, ThemeMode } from './lib/theme';
 import { Calendar } from './pages/Calendar';
 import { Drafts } from './pages/Drafts';
@@ -20,7 +20,6 @@ import { Works } from './pages/Works';
 import type { WorksTab } from './pages/Works';
 import type { Layer, Motif, Page, Template, TemplateId, Topic } from './types';
 
-const workCategories: Motif[] = ['工具实测', '教程方法', '行业事件', '观点争论', '人物团队', '翻车复盘', '横向对比'];
 const contentFormats: ContentFormat[] = ['口播视频', '图文'];
 
 export default function App() {
@@ -29,20 +28,30 @@ export default function App() {
   const [backend, setBackend] = useState<'file' | 'local'>('local');
   const [page, setPage] = useState<Page>('today');
   const [worksTab, setWorksTab] = useState<WorksTab>('cards');
-  const [worksCategory, setWorksCategory] = useState<string>('全部');
+  const [worksFocus, setWorksFocus] = useState<{ workId: string; query: string; category: string } | null>(null);
   const [intent, setIntent] = useState('');
   const [submittedIntent, setSubmittedIntent] = useState('');
   const [contentFormat, setContentFormat] = useState<ContentFormat>('口播视频');
   const initialTheme = useMemo(() => readTheme(), []);
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialTheme.mode);
   const [accent, setAccent] = useState<AccentKey>(initialTheme.accent);
+  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() => resolveTheme(initialTheme.mode));
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useLayoutEffect(() => {
     applyTheme(themeMode, accent);
     saveTheme(themeMode, accent);
+    setResolvedTheme(resolveTheme(themeMode));
     if (themeMode !== 'system') return;
     const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const handler = () => applyTheme('system', accent);
+    const handler = () => { applyTheme('system', accent); setResolvedTheme(media.matches ? 'dark' : 'light'); };
     media.addEventListener('change', handler);
     return () => media.removeEventListener('change', handler);
   }, [themeMode, accent]);
@@ -165,15 +174,15 @@ export default function App() {
     }));
   }
 
+  function openWorkInLibrary(work: WorkCard) {
+    setWorksFocus({ workId: work.id, query: work.title, category: work.motif });
+    setWorksTab('cards');
+    setPage('works');
+  }
+
   function openProject(project: ScriptProject) {
     setState((previous) => ({ ...previous, activeProjectId: project.id }));
     setPage('editor');
-  }
-
-  function openCategory(category: string) {
-    setWorksCategory(category);
-    setWorksTab('cards');
-    setPage('works');
   }
 
   // 热词没有已发布样本时，先建一个空话题，后续再把素材/作品关联进来
@@ -204,81 +213,79 @@ export default function App() {
     return <div className="flex min-h-screen items-center justify-center bg-[#10141b] text-[13px] text-[#8e9aab]">正在读取本地数据…</div>;
   }
 
-  const headerDark = page === 'today';
-  const navClass = (active: boolean) => `shrink-0 rounded-md px-2.5 py-1.5 text-[12.5px] transition ${active ? (headerDark ? 'bg-white/10 font-medium text-white' : 'bg-[#eef2ff] font-medium text-brand') : headerDark ? 'text-white/60 hover:bg-white/10 hover:text-white' : 'text-muted hover:bg-[#f2f4f7] hover:text-ink'}`;
-  const taskClass = (active: boolean) => `inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-[12.5px] ${active ? 'font-medium text-brand' : headerDark ? 'text-white/60 hover:bg-white/10 hover:text-white' : 'text-muted hover:bg-[#f2f4f7] hover:text-ink'}`;
+  const darkMode = resolvedTheme === 'dark';
+  const headerDark = page === 'today' && darkMode;
+  const navClass = (active: boolean) => `shrink-0 rounded-md px-2.5 py-1.5 text-[12.5px] transition ${active ? (headerDark ? 'bg-white/10 font-medium text-white' : 'bg-brand/10 font-medium text-brand') : headerDark ? 'text-white/60 hover:bg-white/10 hover:text-white' : 'text-muted hover:bg-[#f2f4f7] hover:text-ink'}`;
+  const taskClass = (active: boolean) => `inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1.5 text-[12.5px] ${active ? 'font-medium text-brand' : headerDark ? 'text-white/60 hover:bg-white/10 hover:text-white' : 'text-muted hover:bg-[#f2f4f7] hover:text-ink'}`;
 
   return (
-    <div className="min-h-screen bg-[#f7f8fa]">
-      <header className={`sticky top-0 z-40 border-b backdrop-blur ${headerDark ? 'border-white/10 bg-[#10141b]/95' : 'border-line bg-white/95'}`}>
-        <div className="flex items-center gap-3 px-4 py-2 sm:px-6 xl:px-8">
-          <button type="button" onClick={() => setPage('today')} className="flex shrink-0 items-center gap-2" aria-label="回到创作首页">
-            <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-brand text-[16px] font-bold text-white">✦</span>
-            <span className={`hidden text-[15px] font-semibold tracking-wide sm:block ${headerDark ? 'text-white' : 'text-ink'}`}>内容中台</span>
-          </button>
+    <div className={`min-h-screen ${headerDark ? 'bg-[#10141b]' : 'bg-[#f7f8fa]'}`}>
+      <header className={`sticky top-0 z-40 border-b ${headerDark ? (scrolled ? 'border-transparent bg-[#10141b]/95' : 'border-transparent bg-gradient-to-b from-[#10141b]/95 via-[#10141b]/70 to-transparent') : 'border-line bg-white/95'}`}>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-2 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(320px,460px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(320px,520px)_minmax(0,1fr)] xl:px-8">
+          <div className="flex min-w-0 items-center gap-2">
+            <button type="button" onClick={() => setPage('today')} className="flex shrink-0 items-center gap-2" aria-label="回到创作首页">
+              <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-brand text-[16px] font-bold text-white">✦</span>
+              <span className={`hidden text-[15px] font-semibold tracking-wide sm:block ${headerDark ? 'text-white' : 'text-ink'}`}>内容中台</span>
+            </button>
 
-          <nav aria-label="作品分类导航" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto py-0.5">
-            <button type="button" className={navClass(page === 'today')} onClick={() => setPage('today')}>创作首页</button>
-            <button type="button" className={navClass(page === 'works' && worksTab === 'cards' && worksCategory === '全部')} onClick={() => openCategory('全部')}>爆款池</button>
-            <span className={`mx-1 h-4 w-px shrink-0 ${headerDark ? 'bg-white/15' : 'bg-line'}`} />
-            {workCategories.map((category) => (
-              <button key={category} type="button" className={navClass(page === 'works' && worksTab === 'cards' && worksCategory === category)} onClick={() => openCategory(category)}>{category}</button>
-            ))}
-          </nav>
+            <nav aria-label="主导航" className="flex shrink-0 items-center gap-0.5 overflow-x-auto py-0.5">
+              <button type="button" className={navClass(page === 'today')} onClick={() => setPage('today')}>创作首页</button>
+              <button type="button" className={navClass(page === 'works' && worksTab === 'cards')} onClick={() => { setWorksTab('cards'); setPage('works'); }}>作品卡库</button>
+            </nav>
+          </div>
 
-          <div className="flex shrink-0 items-center gap-0.5">
+          <form
+            onSubmit={(event) => { event.preventDefault(); submitIntent(); }}
+            className="order-last flex w-full min-w-0 items-center gap-1.5 lg:order-none lg:w-full"
+          >
+            <div className={`hidden shrink-0 items-center rounded-full border p-0.5 text-[11px] lg:flex ${headerDark ? 'border-white/10 bg-white/5' : 'border-line bg-white'}`}>
+              {contentFormats.map((format) => (
+                <button key={format} type="button" onClick={() => setContentFormat(format)} className={`rounded-full px-2 py-1 ${contentFormat === format ? (headerDark ? 'bg-white/15 font-medium text-white' : 'bg-brand/10 font-medium text-brand') : headerDark ? 'text-white/55 hover:text-white' : 'text-muted hover:text-ink'}`}>{format}</button>
+              ))}
+            </div>
+            <div className="relative min-w-0 flex-1">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[14px] text-muted" aria-hidden="true">⌕</span>
+              <input
+                value={intent}
+                onChange={(event) => setIntent(event.target.value)}
+                className={`h-9 w-full rounded-full border pl-8 pr-3 text-[12.5px] outline-none transition ${headerDark ? 'border-white/10 bg-white/5 text-white placeholder:text-white/35 focus:border-white/25 focus:bg-white/10 focus:ring-2 focus:ring-white/10' : 'border-line bg-[#f7f8fa] text-ink focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15'}`}
+                placeholder="一句话说清你想做什么，例如：AI 会议纪要工具实测"
+                aria-label="一句话创作入口"
+              />
+            </div>
+            <button type="submit" className="btn-primary h-9 shrink-0 rounded-full px-3.5 text-[12px]">生成选题</button>
+          </form>
+
+          <div className={`flex shrink-0 items-center justify-end gap-0.5 lg:border-l lg:pl-3 xl:pl-6 ${headerDark ? 'lg:border-white/10' : 'lg:border-line'}`}>
+            <span className="hidden w-6 shrink-0 xl:block" aria-hidden="true" />
             <span
               title={backend === 'file' ? '更改已自动保存到本地文件' : '本地服务未连接，数据暂存浏览器'}
               aria-label={backend === 'file' ? '数据已自动保存' : '数据暂存浏览器'}
-              className={`hidden h-2 w-2 shrink-0 rounded-full lg:inline-block ${backend === 'file' ? 'bg-emerald-500' : 'bg-amber-500'}`}
+              className={`hidden h-2 w-2 shrink-0 rounded-full xl:inline-block ${backend === 'file' ? 'bg-emerald-500' : 'bg-amber-500'}`}
             />
             <button type="button" title="我的草稿" className={taskClass(page === 'drafts' || page === 'editor')} onClick={() => setPage('drafts')}>
-              <span>▤</span><span className="hidden xl:inline">我的草稿</span><span className={`rounded-full px-1.5 text-[10px] ${headerDark ? 'bg-white/10 text-white/70' : 'bg-[#eef2ff] text-brand'}`}>{state.projects.length}</span>
+              <span>▤</span><span className="hidden 2xl:inline">我的草稿</span><span className={`rounded-full px-1.5 text-[10px] ${headerDark ? 'bg-white/10 text-white/70' : 'bg-brand/10 text-brand'}`}>{state.projects.length}</span>
             </button>
             <button type="button" title="拍摄日历" className={taskClass(page === 'calendar')} onClick={() => setPage('calendar')}>
-              <span>▣</span><span className="hidden xl:inline">拍摄日历</span><span className={`rounded-full px-1.5 text-[10px] ${headerDark ? 'bg-white/10 text-white/60' : 'bg-[#f2f4f7] text-muted'}`}>{scheduledCount}</span>
+              <span>▣</span><span className="hidden 2xl:inline">拍摄日历</span><span className={`rounded-full px-1.5 text-[10px] ${headerDark ? 'bg-white/10 text-white/60' : 'bg-[#f2f4f7] text-muted'}`}>{scheduledCount}</span>
             </button>
             <button type="button" title="设置" className={taskClass(page === 'settings')} onClick={() => setPage('settings')}>
-              <span>⚙</span><span className="hidden xl:inline">设置</span>
+              <span>⚙</span><span className="hidden 2xl:inline">设置</span>
             </button>
             <button
               type="button"
               onClick={() => setPage('studio')}
-              className={`ml-1 inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium text-white shadow-sm transition hover:brightness-105 ${page === 'studio' ? 'ring-2 ring-brand/30' : ''}`}
-              style={{ backgroundImage: 'linear-gradient(90deg, rgb(var(--brand)), #8a6bff)' }}
+              className={`ml-1 inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] font-medium text-white shadow-sm transition hover:brightness-105 ${page === 'studio' ? 'ring-2 ring-brand/30' : ''}`}
+              style={{ backgroundImage: 'linear-gradient(90deg, rgb(var(--brand)), rgb(var(--brand-soft)))' }}
               title="打开创作中台画布"
             >
               <span className="text-[15px]">✦</span><span className="hidden sm:inline">创作中台</span>
             </button>
           </div>
         </div>
-
-        <form
-          onSubmit={(event) => { event.preventDefault(); submitIntent(); }}
-          className={`border-t ${headerDark ? 'border-white/10' : 'border-line/70'}`}
-        >
-          <div className="mx-auto flex w-full max-w-[860px] items-center gap-2 px-4 py-2.5 sm:px-6">
-            <div className="relative flex-1">
-              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[15px] text-muted" aria-hidden="true">⌕</span>
-              <input
-                value={intent}
-                onChange={(event) => setIntent(event.target.value)}
-                className={`h-10 w-full rounded-full border pl-10 pr-4 text-[13px] outline-none transition ${headerDark ? 'border-white/10 bg-white/5 text-white placeholder:text-white/35 focus:border-white/25 focus:bg-white/10 focus:ring-2 focus:ring-white/10' : 'border-line bg-[#f7f8fa] text-ink focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15'}`}
-                placeholder="用一句话说清你想做什么，例如：AI 会议纪要工具实测，给新手一个选择建议"
-                aria-label="一句话创作入口"
-              />
-            </div>
-            <div className={`hidden items-center rounded-full border p-0.5 text-[11px] sm:flex ${headerDark ? 'border-white/10 bg-white/5' : 'border-line bg-white'}`}>
-              {contentFormats.map((format) => (
-                <button key={format} type="button" onClick={() => setContentFormat(format)} className={`rounded-full px-2.5 py-1.5 ${contentFormat === format ? (headerDark ? 'bg-white/15 font-medium text-white' : 'bg-[#eef2ff] font-medium text-brand') : headerDark ? 'text-white/55 hover:text-white' : 'text-muted hover:text-ink'}`}>{format}</button>
-              ))}
-            </div>
-            <button type="submit" className="btn-primary h-10 shrink-0 rounded-full px-5">生成选题</button>
-          </div>
-        </form>
       </header>
 
-      <main className={`min-h-[calc(100vh-112px)] px-4 pb-12 pt-6 sm:px-6 xl:px-8 ${page === 'today' ? 'bg-[#10141b] text-white' : 'bg-[#f7f8fa] text-ink'}`}>
+      <main className={`min-h-[calc(100vh-58px)] px-4 pb-12 ${page === 'today' ? 'pt-0' : 'pt-6'} sm:px-6 xl:px-8 ${page === 'today' ? (darkMode ? 'bg-[#10141b] text-white' : 'bg-[#f7f8fa] text-ink') : 'bg-[#f7f8fa] text-ink'}`}>
         {page === 'today' && (
           <Today
             candidates={candidates}
@@ -296,18 +303,19 @@ export default function App() {
             onSubmitIntent={(value) => { setSubmittedIntent(value); }}
             onAdopt={adopt}
             onAdoptWork={adoptWork}
+            onOpenWork={openWorkInLibrary}
             onDecision={recordDecision}
             onRestore={(id) => setState((previous) => ({ ...previous, decisions: previous.decisions.filter((item) => item.id !== id) }))}
             onGoTopics={() => { setWorksTab('topics'); setPage('works'); }}
             onCreateHotWordTopic={createHotWordTopic}
+            light={!darkMode}
           />
         )}
         {page === 'works' && (
           <Works
             tab={worksTab}
             onTabChange={setWorksTab}
-            category={worksCategory}
-            onCategoryChange={setWorksCategory}
+            focus={worksFocus}
             cards={state.workCards}
             materials={state.materials}
             clusters={state.clusters}
