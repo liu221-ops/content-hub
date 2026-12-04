@@ -8,6 +8,8 @@ import { accentOptions, themeOptions } from '../lib/theme';
 import type { AccentKey, ThemeMode } from '../lib/theme';
 
 type SettingsProps = {
+  tab: SettingsTab;
+  onTabChange: (tab: SettingsTab) => void;
   account: AccountProfile;
   profile: Profile;
   templates: Template[];
@@ -21,13 +23,54 @@ type SettingsProps = {
   onTemplateSave: (template: Template) => void;
 };
 
-type SettingsTab = 'account' | 'preferences' | 'templates' | 'appearance' | 'advanced';
+export type SettingsTab = 'account' | 'preferences' | 'templates' | 'appearance' | 'ai' | 'advanced';
+
+const tabLabels: Record<SettingsTab, string> = {
+  account: '账号资料',
+  preferences: '创作偏好',
+  templates: '模板库',
+  appearance: '外观与通用',
+  ai: 'AI 接入',
+  advanced: '通知与安全',
+};
+
+type AiConfig = {
+  provider: 'OpenAI 兼容' | 'Anthropic' | '自定义';
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+};
+
+type McpEntry = {
+  id: string;
+  name: string;
+  transport: 'stdio' | 'sse';
+  target: string;
+  enabled: boolean;
+};
+
+const AI_CONFIG_KEY = 'contenthub.ai.config';
+const AI_MCP_KEY = 'contenthub.ai.mcp';
+
+const defaultAiConfig: AiConfig = { provider: 'OpenAI 兼容', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', apiKey: '' };
+
+const defaultMcpServers: McpEntry[] = [
+  { id: 'mcp-content-hub', name: 'content-hub', transport: 'stdio', target: 'node ./mcp/content-hub.mjs', enabled: false },
+];
+
+function readStored<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 const settingsTabs: { key: SettingsTab; label: string; desc: string; icon: string }[] = [
   { key: 'account', label: '账号资料', desc: '昵称、简介、平台', icon: '◉' },
-  { key: 'preferences', label: '创作偏好', desc: '定位、资源、权重', icon: '✎' },
-  { key: 'templates', label: '模板库', desc: '结构、示例、命中率', icon: '▤' },
   { key: 'appearance', label: '外观与通用', desc: '主题、强调色', icon: '◐' },
+  { key: 'ai', label: 'AI 接入', desc: '模型、MCP、接入指南', icon: '✦' },
   { key: 'advanced', label: '通知与安全', desc: '基础框架预留', icon: '⚙' },
 ];
 
@@ -119,13 +162,48 @@ function TemplateEditorDialog({ template, isNew, onClose, onSave }: { template: 
   </div>;
 }
 
-export function Settings({ account, profile, templates, projects, themeMode, accent, onAccountChange, onThemeModeChange, onAccentChange, onChange, onTemplateSave }: SettingsProps) {
+export function Settings({ tab, onTabChange, account, profile, templates, projects, themeMode, accent, onAccountChange, onThemeModeChange, onAccentChange, onChange, onTemplateSave }: SettingsProps) {
   const [tag, setTag] = useState('');
   const [editing, setEditing] = useState<{ template: Template; isNew: boolean } | null>(null);
-  const [activeTab, setActiveTab] = useState<SettingsTab>('account');
+  const activeTab = tab;
+  const setActiveTab = onTabChange;
+  const [aiConfig, setAiConfig] = useState<AiConfig>(() => ({ ...defaultAiConfig, ...readStored<Partial<AiConfig>>(AI_CONFIG_KEY, {}) }));
+  const [mcpServers, setMcpServers] = useState<McpEntry[]>(() => readStored(AI_MCP_KEY, defaultMcpServers));
+  const [aiNotice, setAiNotice] = useState('');
 
   function updateAccount(patch: Partial<AccountProfile>) {
     onAccountChange({ ...account, ...patch });
+  }
+
+  function saveAiSettings() {
+    try {
+      window.localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(aiConfig));
+      window.localStorage.setItem(AI_MCP_KEY, JSON.stringify(mcpServers));
+      setAiNotice('已保存到本地浏览器；服务端接入后会自动同步。');
+    } catch {
+      setAiNotice('保存失败：浏览器禁用了本地存储。');
+    }
+  }
+
+  function addMcpServer() {
+    setMcpServers((current) => [...current, { id: `mcp-${Date.now().toString(36)}`, name: '', transport: 'stdio', target: '', enabled: true }]);
+  }
+
+  function updateMcpServer(id: string, patch: Partial<McpEntry>) {
+    setMcpServers((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
+  }
+
+  function removeMcpServer(id: string) {
+    setMcpServers((current) => current.filter((item) => item.id !== id));
+  }
+
+  async function copyText(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setAiNotice(`已复制${label}`);
+    } catch {
+      setAiNotice('复制失败，请手动选择文本。');
+    }
   }
 
   function togglePlatform(platform: string) {
@@ -158,15 +236,21 @@ export function Settings({ account, profile, templates, projects, themeMode, acc
 
   const totalWeight = FACTOR_META.reduce((sum, item) => sum + (profile.weights[item.key] ?? 0), 0);
 
+  const aiHttpSnippet = `const res = await fetch('http://localhost:8787/api/ai/chat', {\n  method: 'POST',\n  headers: { Authorization: 'Bearer $CONTENT_HUB_TOKEN', 'Content-Type': 'application/json' },\n  body: JSON.stringify({ model: '${aiConfig.model || 'your-model'}', messages: [{ role: 'user', content: '帮我评估今天的热词' }] }),\n});`;
+
+  const aiMcpSnippet = `{\n  "mcpServers": {\n    "content-hub": {\n      "command": "node",\n      "args": ["./mcp/content-hub.mjs"],\n      "env": { "CONTENT_HUB_API": "http://localhost:8787" }\n    }\n  }\n}`;
+
+  const standalone = activeTab === 'preferences' || activeTab === 'templates';
+
   return <section className="mx-auto max-w-[1180px]">
     <div className="mb-5">
-      <div className="text-[12px] text-muted">设置 / 账号设置</div>
-      <h1 className="mt-0.5 text-[20px] font-semibold">账号设置</h1>
-      <p className="mt-1 text-[13px] text-muted">这里是账号设置的基础框架：账号资料、创作偏好、模板库、外观与通用、通知与安全。演示环境没有真实登录，资料只保存在当前工作区。</p>
+      {!standalone && <div className="text-[12px] text-muted">设置 / {tabLabels[activeTab]}</div>}
+      <h1 className="mt-0.5 text-[20px] font-semibold">{tabLabels[activeTab]}</h1>
+      {!standalone && <p className="mt-1 text-[13px] text-muted">这里是账号设置的基础框架：账号资料、创作偏好、模板库、AI 接入、外观与通用、通知与安全。演示环境没有真实登录，资料只保存在当前工作区。</p>}
     </div>
 
-    <div className="grid items-start gap-5 lg:grid-cols-[184px_minmax(0,1fr)]">
-      <nav aria-label="账号设置分区" className="flex gap-1 overflow-x-auto lg:sticky lg:top-[132px] lg:flex-col">
+    <div className={`grid items-start gap-5 ${standalone ? '' : 'lg:grid-cols-[184px_minmax(0,1fr)]'}`}>
+      {!standalone && <nav aria-label="账号设置分区" className="flex gap-1 overflow-x-auto lg:sticky lg:top-[132px] lg:flex-col">
         {settingsTabs.map((tab) => (
           <button
             key={tab.key}
@@ -179,7 +263,7 @@ export function Settings({ account, profile, templates, projects, themeMode, acc
             <div className="mt-0.5 hidden text-[10px] text-muted lg:block">{tab.desc}</div>
           </button>
         ))}
-      </nav>
+      </nav>}
 
       <div className="min-w-0 space-y-5">
         {activeTab === 'account' && (
@@ -244,7 +328,7 @@ export function Settings({ account, profile, templates, projects, themeMode, acc
               </button>
             ))}
           </div>
-          <p className="mt-2 text-[11px] text-muted">创作首页作为深色工作区固定深色，其它页面跟随主题；切换后立即生效。</p>
+          <p className="mt-2 text-[11px] text-muted">创作首页跟随当前主题，切换后立即生效；其它页面同样跟随。</p>
         </div>
         <div>
           <div className="text-[12px] font-medium">强调色</div>
@@ -268,6 +352,96 @@ export function Settings({ account, profile, templates, projects, themeMode, acc
         </div>
       </div>
     </div>
+        )}
+
+        {activeTab === 'ai' && (
+          <div className="space-y-5">
+            <div className="section-panel">
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
+                <div>
+                  <h2 className="section-heading">自定义 AI 模型</h2>
+                  <p className="mt-1 text-[12px] text-muted">接入自己的模型服务，供热词趋势预测、选题评估等能力使用。当前为占位配置，保存后只存在本地浏览器。</p>
+                </div>
+                <span className="shrink-0 rounded-full border border-line bg-[#fafafa] px-2 py-0.5 text-[10px] text-muted">后端未接入</span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-[12px] text-muted">提供方
+                  <select className="input mt-1 h-9 w-full text-[13px] text-ink" value={aiConfig.provider} onChange={(event) => { setAiConfig({ ...aiConfig, provider: event.target.value as AiConfig['provider'] }); setAiNotice(''); }}>
+                    <option>OpenAI 兼容</option>
+                    <option>Anthropic</option>
+                    <option>自定义</option>
+                  </select>
+                </label>
+                <label className="text-[12px] text-muted">模型名
+                  <input className="input mt-1 h-9 w-full text-[13px] text-ink" placeholder="例如 gpt-4o-mini" value={aiConfig.model} onChange={(event) => { setAiConfig({ ...aiConfig, model: event.target.value }); setAiNotice(''); }} />
+                </label>
+                <label className="text-[12px] text-muted sm:col-span-2">Base URL
+                  <input className="input mt-1 h-9 w-full text-[13px] text-ink" placeholder="https://api.openai.com/v1" value={aiConfig.baseUrl} onChange={(event) => { setAiConfig({ ...aiConfig, baseUrl: event.target.value }); setAiNotice(''); }} />
+                </label>
+                <label className="text-[12px] text-muted sm:col-span-2">API Key
+                  <input className="input mt-1 h-9 w-full text-[13px] text-ink" type="password" autoComplete="off" placeholder="sk-..." value={aiConfig.apiKey} onChange={(event) => { setAiConfig({ ...aiConfig, apiKey: event.target.value }); setAiNotice(''); }} />
+                </label>
+              </div>
+              <p className="mt-2 text-[11px] text-muted">密钥只保存在当前浏览器，不会上传；正式接入后改为服务端密钥管理。</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button className="btn-primary" onClick={saveAiSettings}>保存接入配置</button>
+                <button className="btn-secondary" disabled title="后端接口尚未接入">测试连接</button>
+                {aiNotice && <span className="text-[11px] text-brand">{aiNotice}</span>}
+              </div>
+            </div>
+
+            <div className="section-panel">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="section-heading">MCP 服务</h2>
+                  <p className="mt-1 text-[12px] text-muted">给 Agent 注册本地或远程 MCP 服务；当前只保存配置，不做握手。</p>
+                </div>
+                <button className="btn-secondary h-7 shrink-0 px-2 text-[11px]" onClick={addMcpServer}>+ 添加 MCP</button>
+              </div>
+              <div className="space-y-2">
+                {mcpServers.length === 0 && <div className="rounded-md border border-dashed border-line px-3 py-4 text-center text-[12px] text-muted">还没有 MCP 服务，点右上角添加。</div>}
+                {mcpServers.map((server) => (
+                  <div key={server.id} className="rounded-md border border-line bg-[#fafafa] p-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input className="input h-8 w-32 text-[12px]" placeholder="名称" value={server.name} onChange={(event) => updateMcpServer(server.id, { name: event.target.value })} aria-label="MCP 名称" />
+                      <select className="input h-8 w-24 text-[12px]" value={server.transport} onChange={(event) => updateMcpServer(server.id, { transport: event.target.value as McpEntry['transport'] })} aria-label="MCP 连接方式">
+                        <option value="stdio">stdio</option>
+                        <option value="sse">SSE</option>
+                      </select>
+                      <input className="input h-8 min-w-[160px] flex-1 text-[12px]" placeholder="命令或 URL，如 node ./mcp/server.mjs" value={server.target} onChange={(event) => updateMcpServer(server.id, { target: event.target.value })} aria-label="MCP 命令或地址" />
+                      <label className="flex items-center gap-1.5 text-[11px] text-muted"><input type="checkbox" checked={server.enabled} onChange={(event) => updateMcpServer(server.id, { enabled: event.target.checked })} />启用</label>
+                      <button className="text-[11px] text-muted hover:text-red-600" onClick={() => removeMcpServer(server.id)}>删除</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 text-[11px] text-muted">MCP 握手与工具发现随后端能力补齐。</p>
+            </div>
+
+            <div className="section-panel">
+              <h2 className="section-heading">Agent 接入指南</h2>
+              <p className="mt-1 text-[12px] text-muted">以下端点为占位，鉴权、流式响应和 MCP 服务端随后补上。</p>
+              <div className="mt-4 space-y-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[12px] font-medium">1. HTTP 调用</div>
+                    <button className="btn-secondary h-7 px-2 text-[11px]" onClick={() => { void copyText(aiHttpSnippet, ' HTTP 示例'); }}>复制</button>
+                  </div>
+                  <pre className="mt-1 overflow-x-auto rounded-md border border-line bg-[#0f141b] p-3 text-[11px] leading-5 text-[#d5deec]"><code>{aiHttpSnippet}</code></pre>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[12px] font-medium">2. MCP 客户端配置</div>
+                    <button className="btn-secondary h-7 px-2 text-[11px]" onClick={() => { void copyText(aiMcpSnippet, ' MCP 配置'); }}>复制</button>
+                  </div>
+                  <pre className="mt-1 overflow-x-auto rounded-md border border-line bg-[#0f141b] p-3 text-[11px] leading-5 text-[#d5deec]"><code>{aiMcpSnippet}</code></pre>
+                </div>
+                <div className="rounded-md border border-dashed border-line bg-[#fafafa] p-3 text-[11px] leading-5 text-muted">
+                  接入步骤：保存模型配置 → 在 Agent 侧填入 HTTP 地址或 MCP 配置 → 调用热词预测接口（占位）获取趋势与推荐指数。接口契约随后端一起确定。
+                </div>
+              </div>
+            </div>
+          </div>
         )}
 
         {activeTab === 'preferences' && (

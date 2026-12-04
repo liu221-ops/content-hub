@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Decision, DecisionStatus, HotWord, WorkCard } from '../data/entities';
 import type { ContentFormat } from '../lib/intent';
 import { candidateToTopic } from '../lib/score';
@@ -17,12 +18,9 @@ type TodayProps = {
   decisions: Decision[];
   works: WorkCard[];
   templates: Template[];
-  intent: string;
   submittedIntent: string;
   contentFormat: ContentFormat;
-  onFormatChange: (value: ContentFormat) => void;
   onIntentChange: (value: string) => void;
-  onSubmitIntent: (value: string) => void;
   onAdopt: (candidate: Candidate, templateId: TemplateId) => void;
   onAdoptWork: (work: WorkCard, templateId: TemplateId) => void;
   onOpenWork: (work: WorkCard) => void;
@@ -33,11 +31,6 @@ type TodayProps = {
   light: boolean;
 };
 
-const examples = [
-  '我想做一条 AI 会议纪要工具的实测视频',
-  '想讲 AI 视频生成，给新手一个选择建议',
-  '我想把最近的 AI 产品新闻讲得有意思',
-];
 const filters = ['全部', '工具实测', '教程方法', '行业事件', '零拍摄'] as const;
 const timeRanges = ['全部', '近7天', '近30天'] as const;
 
@@ -53,6 +46,80 @@ function daysSincePublished(publishedAt: string): number | null {
 
 /** 缺失指标保留为空，不用 0 冒充 */
 const metricText = (value?: string) => value && value.trim() ? value : '—';
+
+/** 演示热度映射成 1–5 级，阈值对齐现有 52–97 的分布 */
+function heatLevel(heat: number): number {
+  if (heat >= 95) return 5;
+  if (heat >= 85) return 4;
+  if (heat >= 75) return 3;
+  if (heat >= 65) return 2;
+  return 1;
+}
+
+function HeatFlames({ heat }: { heat: number }) {
+  const level = heatLevel(heat);
+  return (
+    <span className="inline-flex items-center gap-[1px]" role="img" aria-label={`热度 ${level} 级`} title={`热度 ${level} 级`}>
+      {Array.from({ length: level }, (_, index) => (
+        <svg key={index} viewBox="0 0 24 24" className="h-3 w-3 text-orange-500" fill="currentColor" aria-hidden="true">
+          <path d="M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z" />
+        </svg>
+      ))}
+    </span>
+  );
+}
+
+const HOT_WORDS_PER_BATCH = 6;
+const HOT_BATCH_COUNT = Math.max(1, Math.ceil(hotWordSeeds.length / HOT_WORDS_PER_BATCH));
+/** 稳定哈希：同一组热词每次得到同一条演示预测，选择变化时结果随之变化 */
+function hashText(text: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+/** 用种子生成 7 天演示热度，模拟 AI 预测接口的返回结构 */
+function seededSeries(seed: number): number[] {
+  let state = seed || 1;
+  const next = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  let value = 34 + next() * 28;
+  return Array.from({ length: 7 }, (_, index) => {
+    if (index > 0) value = Math.max(8, Math.min(96, value + (next() - 0.44) * 16));
+    return Math.round(value);
+  });
+}
+
+/** 7 天热度折线，选中的热词组合变化时实时重算 */
+function TrendChart({ series, light }: { series: number[]; light: boolean }) {
+  const width = 240;
+  const height = 72;
+  const pad = 6;
+  const step = (width - pad * 2) / Math.max(1, series.length - 1);
+  const points = series.map((value, index) => ({
+    x: pad + index * step,
+    y: height - pad - (Math.max(0, Math.min(100, value)) / 100) * (height - pad * 2),
+  }));
+  const line = points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ');
+  const area = `M${pad},${height - pad} L${points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' L')} L${width - pad},${height - pad} Z`;
+  const last = points[points.length - 1];
+  const gridY = (value: number) => height - pad - (value / 100) * (height - pad * 2);
+  return (
+    <div className={light ? 'text-brand' : 'text-brand-soft'}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-[72px] w-full" role="img" aria-label={`未来 7 天热度预测：${series.join('、')}`}>
+        {[25, 50, 75].map((value) => <line key={value} x1={pad} x2={width - pad} y1={gridY(value)} y2={gridY(value)} stroke="currentColor" strokeWidth="0.5" opacity={light ? 0.14 : 0.18} />)}
+        <path d={area} fill="currentColor" opacity={light ? 0.1 : 0.16} />
+        <polyline points={line} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx={last.x} cy={last.y} r="2.6" fill="currentColor" />
+      </svg>
+    </div>
+  );
+}
 
 /** 从抖音链接里取作品 ID，用于请求原片封面 */
 function douyinIdOf(url: string): string {
@@ -73,12 +140,9 @@ export function Today({
   decisions,
   works,
   templates,
-  intent,
   submittedIntent,
   contentFormat,
-  onFormatChange,
   onIntentChange,
-  onSubmitIntent,
   onAdopt,
   onAdoptWork,
   onOpenWork,
@@ -108,11 +172,14 @@ export function Today({
   const [picking, setPicking] = useState<Candidate | null>(null);
   const [pickingWork, setPickingWork] = useState<WorkCard | null>(null);
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateId>('single_feature_test');
-  const [working, setWorking] = useState(false);
   const [filter, setFilter] = useState<(typeof filters)[number]>('全部');
   const [timeRange, setTimeRange] = useState<(typeof timeRanges)[number]>('全部');
-  const [expandedWorkId, setExpandedWorkId] = useState<string | null>(null);
-  const [activeHotWordId, setActiveHotWordId] = useState<string | null>(null);
+  const [breakdown, setBreakdown] = useState<{ workId: string; left: number; top: number } | null>(null);
+  const breakdownTimer = useRef<number | null>(null);
+  const breakdownOpenTimer = useRef<number | null>(null);
+  const [activeHotWordIds, setActiveHotWordIds] = useState<string[]>(() => hotWordSeeds.slice(0, 2).map((word) => word.id));
+  const [previewHotWordId, setPreviewHotWordId] = useState<string | null>(null);
+  const [hotBatch, setHotBatch] = useState(0);
   const [covers, setCovers] = useState<Record<string, string>>({});
   const [coversLoading, setCoversLoading] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -131,6 +198,19 @@ export function Today({
     }
     node.addEventListener('wheel', handleWheel, { passive: false });
     return () => node.removeEventListener('wheel', handleWheel);
+  }, []);
+
+  useEffect(() => {
+    if (!breakdown) return;
+    const close = () => setBreakdown(null);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); };
+  }, [breakdown]);
+
+  useEffect(() => () => {
+    if (breakdownTimer.current) window.clearTimeout(breakdownTimer.current);
+    if (breakdownOpenTimer.current) window.clearTimeout(breakdownOpenTimer.current);
   }, []);
 
   useEffect(() => {
@@ -174,6 +254,8 @@ export function Today({
 
   const cardWidth = Math.round(BASE_CARD_WIDTH * zoom);
   const cardScale = cardWidth / BASE_CARD_WIDTH;
+  // 固定展示两行卡片，剩余内容在池内滚动；高度随缩放同步变化
+  const poolHeight = (Math.round((cardWidth * 9) / 16) + 80) * 2 + 48;
 
   const visibleWorks = useMemo(() => {
     const maxAge = timeRange === '近7天' ? 7 : timeRange === '近30天' ? 30 : null;
@@ -186,7 +268,7 @@ export function Today({
       })
       .sort((a, b) => (workShowcase[b.id]?.heat ?? 0) - (workShowcase[a.id]?.heat ?? 0));
   }, [works, filter, timeRange]);
-  const expandedWork = works.find((work) => work.id === expandedWorkId) ?? null;
+  const breakdownWork = breakdown ? works.find((work) => work.id === breakdown.workId) ?? null : null;
 
   function pick(candidate: Candidate) {
     setPicking(candidate);
@@ -199,11 +281,65 @@ export function Today({
     setSelectedTemplate(work.templateId);
   }
 
-  function submit() {
-    const value = intent.trim();
-    if (!value || working) return;
-    setWorking(true);
-    window.setTimeout(() => { onSubmitIntent(value); setWorking(false); }, 650);
+  function openBreakdown(work: WorkCard, trigger: HTMLElement) {
+    cancelBreakdownClose();
+    const rect = trigger.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = Math.min(380, vw - 24);
+    const height = 236;
+    const gap = 8;
+    const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
+    const clampLeft = (value: number) => clamp(value, 12, vw - width - 12);
+    const clampTop = (value: number) => clamp(value, 12, vh - height - 12);
+    const rawCenteredLeft = rect.left + rect.width / 2 - width / 2;
+    const centeredLeft = rawCenteredLeft < 12 || rawCenteredLeft + width > vw - 12 ? clampLeft(rect.left) : rawCenteredLeft;
+    const centeredTop = clampTop(rect.top + rect.height / 2 - height / 2);
+    const below = rect.bottom + gap;
+    const above = rect.top - gap - height;
+    let left = centeredLeft;
+    let top = below;
+    // 优先下方，其次上方，上下都放不下再尝试右侧/左侧
+    if (below + height > vh - 12) {
+      if (above >= 12) {
+        top = above;
+      } else if (rect.right + gap + width <= vw - 12) {
+        left = rect.right + gap;
+        top = centeredTop;
+      } else if (rect.left - gap - width >= 12) {
+        left = rect.left - gap - width;
+        top = centeredTop;
+      } else {
+        top = clampTop(below);
+      }
+    }
+    setBreakdown({ workId: work.id, left: clampLeft(left), top: clampTop(top) });
+  }
+
+  function scheduleBreakdownOpen(work: WorkCard, trigger: HTMLElement) {
+    cancelBreakdownClose();
+    if (breakdownOpenTimer.current) window.clearTimeout(breakdownOpenTimer.current);
+    breakdownOpenTimer.current = window.setTimeout(() => {
+      openBreakdown(work, trigger);
+      breakdownOpenTimer.current = null;
+    }, 200);
+  }
+
+  function cancelBreakdownOpen() {
+    if (!breakdownOpenTimer.current) return;
+    window.clearTimeout(breakdownOpenTimer.current);
+    breakdownOpenTimer.current = null;
+  }
+
+  function scheduleBreakdownClose() {
+    if (breakdownTimer.current) window.clearTimeout(breakdownTimer.current);
+    breakdownTimer.current = window.setTimeout(() => { setBreakdown(null); breakdownTimer.current = null; }, 160);
+  }
+
+  function cancelBreakdownClose() {
+    if (!breakdownTimer.current) return;
+    window.clearTimeout(breakdownTimer.current);
+    breakdownTimer.current = null;
   }
 
   function changeZoom(step: number) {
@@ -211,7 +347,42 @@ export function Today({
   }
 
   const noIdeaSource = ideaCandidates.length > 0 && ideaCandidates.every((candidate) => candidate.sources.length === 0);
-  const activeHotWord = hotWordSeeds.find((word) => word.id === activeHotWordId) ?? null;
+  const visibleHotWords = useMemo(() => {
+    const start = (hotBatch * HOT_WORDS_PER_BATCH) % hotWordSeeds.length;
+    return Array.from({ length: Math.min(HOT_WORDS_PER_BATCH, hotWordSeeds.length) }, (_, index) => hotWordSeeds[(start + index) % hotWordSeeds.length]);
+  }, [hotBatch]);
+  const activeHotWords = useMemo(
+    () => activeHotWordIds
+      .map((id) => hotWordSeeds.find((word) => word.id === id))
+      .filter((word): word is HotWord => Boolean(word)),
+    [activeHotWordIds],
+  );
+  // 趋势和推荐指数按已选热词组合计算
+  const prediction = useMemo(() => {
+    if (activeHotWords.length === 0) return null;
+    const seed = hashText(activeHotWords.map((word) => word.id).sort().join('|'));
+    const series = seededSeries(seed);
+    const change = series[series.length - 1] - series[0];
+    const score = Math.max(38, Math.min(96, Math.round(58 + (seed % 36) + change * 0.35)));
+    return {
+      series,
+      change,
+      score,
+      label: score >= 85 ? '强烈推荐' : score >= 72 ? '值得关注' : score >= 60 ? '可以观察' : '建议暂缓',
+    };
+  }, [activeHotWords]);
+
+  function toggleHotWord(id: string) {
+    setActiveHotWordIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  }
+
+  function refreshHotWords() {
+    const nextBatch = (hotBatch + 1) % HOT_BATCH_COUNT;
+    const start = (nextBatch * HOT_WORDS_PER_BATCH) % hotWordSeeds.length;
+    setHotBatch(nextBatch);
+    setActiveHotWordIds([hotWordSeeds[start], hotWordSeeds[(start + 1) % hotWordSeeds.length]].filter(Boolean).map((word) => word.id));
+    setPreviewHotWordId(null);
+  }
 
   function useHotWord(word: HotWord) {
     onIntentChange(`我想做一条关于${word.word}的口播视频`);
@@ -219,7 +390,7 @@ export function Today({
 
   return <section className="mx-auto max-w-[1680px]">
     <div
-      className={`relative mb-3 overflow-hidden rounded-[18px] ${light ? 'bg-[#f2f4f7]' : 'bg-[#151b24]'} ${light ? '' : 'lg:-mt-[53px]'}`}
+      className={`relative mb-3 overflow-hidden rounded-[18px] ${light ? 'bg-[#f2f4f7]' : 'bg-[#151b24]'} lg:-mt-[53px]`}
       onMouseEnter={() => setHeroPaused(true)}
       onMouseLeave={() => setHeroPaused(false)}
     >
@@ -282,7 +453,7 @@ export function Today({
       )}
     </div>
 
-    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_268px]">
+    <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_268px]">
       <div className="min-w-0">
         <div className={`overflow-hidden rounded-[16px] border ${panelClass}`}>
           <div className={`flex flex-wrap items-center justify-between gap-2 border-b ${dividerClass} px-4 py-2.5`}>
@@ -304,14 +475,7 @@ export function Today({
             </div>
           </div>
 
-          {expandedWork && <div className={`border-b ${dividerClass} ${light ? 'bg-[#f9fbff]' : 'bg-[#19212d]'} p-5`}>
-            <div className="flex flex-wrap items-start justify-between gap-3"><div><div className={`text-[11px] ${light ? 'text-brand' : 'text-brand-soft'}`}>作品拆解 · {expandedWork.account}</div><h2 className={`mt-1 text-[17px] font-semibold ${light ? 'text-ink' : ''}`}>{expandedWork.title}</h2></div><button className={light ? 'text-muted hover:text-ink' : 'text-[#8998a9] hover:text-white'} onClick={() => setExpandedWorkId(null)} aria-label="关闭拆解">×</button></div>
-            <p className={`mt-3 text-[13px] leading-6 ${light ? 'text-ink' : 'text-[#c3ccd8]'}`}>{expandedWork.summary}</p>
-            <div className={`mt-4 grid gap-3 text-[12px] ${bodyClass} sm:grid-cols-4`}><span>钩子<br /><b className={`font-medium ${light ? 'text-ink' : 'text-white'}`}>{expandedWork.hookType}</b></span><span>节奏<br /><b className={`font-medium ${light ? 'text-ink' : 'text-white'}`}>{expandedWork.pacing} · {expandedWork.cutsPerMin} 切镜/分</b></span><span>中位镜头<br /><b className={`font-medium ${light ? 'text-ink' : 'text-white'}`}>{expandedWork.medianShotS}s</b></span><span>建议模板<br /><b className={`font-medium ${light ? 'text-ink' : 'text-white'}`}>{templates.find((item) => item.id === expandedWork.templateId)?.name ?? '暂不复用'}</b></span></div>
-            <div className="mt-4 flex flex-wrap gap-3"><a className={`text-[12px] ${linkClass}`} href={expandedWork.url} target="_blank" rel="noreferrer">{expandedWork.demo ? '搜索相关视频 ↗' : '打开原片 ↗'}</a>{expandedWork.demo && <span className={`text-[11px] ${faintClass}`}>演示样本，无原片链接</span>}{expandedWork.templateId && <button className={`text-[12px] ${linkClass}`} onClick={() => pickWork(expandedWork)}>选择模板并开始写 →</button>}</div>
-          </div>}
-
-          <div ref={poolRef} className="pool-scroll overflow-y-auto overscroll-contain p-4" style={{ height: 'clamp(420px, 66vh, 760px)' }}>
+          <div ref={poolRef} className="pool-scroll overflow-y-auto overscroll-contain p-4" style={{ height: `${poolHeight}px` }}>
             {visibleWorks.length === 0 ? <div className={`rounded-[14px] border border-dashed p-10 text-center text-[12px] ${light ? 'border-line text-muted' : 'border-white/15 text-[#97a2b0]'}`}>这个分类暂时没有作品，切换分类看看。</div> : view === 'grid' ? (
               <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(0, ${cardWidth}px))`, justifyContent: 'start' }}>
                 {visibleWorks.map((work) => {
@@ -323,11 +487,14 @@ export function Today({
                       <a className="absolute inset-0 z-10" href={work.url} target="_blank" rel="noreferrer" aria-label={work.demo ? `在抖音搜索${work.title}` : `打开抖音原片：${work.title}`} title={work.demo ? '演示样本，打开抖音搜索' : '打开抖音原片'} />
                       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2.5">
                         <span className="min-w-0 truncate rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white/90 backdrop-blur">抖音 · {work.demo ? '演示样本' : '原片'} · {work.motif}</span>
-                        <span className="shrink-0 whitespace-nowrap rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm">热度 {meta.heat}</span>
+                        <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink shadow-sm">
+                          <HeatFlames heat={meta.heat} />
+                          <span className="num">{meta.heat}</span>
+                        </span>
                       </div>
                       <span className="pointer-events-none absolute bottom-2 right-2 z-20 whitespace-nowrap rounded bg-black/65 px-1.5 py-0.5 text-[10px] text-white transition-opacity group-hover:opacity-0">{work.durationS}s</span>
                       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent p-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                        <button type="button" className="pointer-events-auto rounded bg-white/90 px-2 py-1 text-[10px] font-medium text-ink hover:bg-white" onClick={() => setExpandedWorkId(expandedWorkId === work.id ? null : work.id)}>{expandedWorkId === work.id ? '收起' : '看拆解'}</button>
+                        <button type="button" className="pointer-events-auto rounded bg-white/90 px-2 py-1 text-[10px] font-medium text-ink hover:bg-white" onMouseEnter={(event) => scheduleBreakdownOpen(work, event.currentTarget)} onMouseLeave={() => { cancelBreakdownOpen(); scheduleBreakdownClose(); }} onFocus={(event) => openBreakdown(work, event.currentTarget)} onBlur={scheduleBreakdownClose} onClick={(event) => openBreakdown(work, event.currentTarget)}>看拆解</button>
                         <button type="button" className="pointer-events-auto rounded bg-brand px-2 py-1 text-[10px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40" disabled={!work.templateId} title={!work.templateId ? '该作品结构暂不建议复用' : undefined} onClick={() => pickWork(work)}>用这个结构</button>
                       </div>
                     </div>
@@ -359,7 +526,12 @@ export function Today({
                     {visibleWorks.map((work) => {
                       const meta = workShowcase[work.id] ?? { likes: '—', comments: '—', publishedAt: '—', heat: 60, coverText: work.motif, color: '#354052' };
                       return <tr key={work.id} className={`border-b last:border-0 ${rowClass}`}>
-                        <td className={`num px-3 py-2 font-medium ${light ? 'text-brand' : 'text-brand-soft'}`}>{meta.heat}</td>
+                        <td className={`px-3 py-2 font-medium ${light ? 'text-brand' : 'text-brand-soft'}`}>
+                          <span className="flex items-center gap-1.5">
+                            <HeatFlames heat={meta.heat} />
+                            <span className="num">{meta.heat}</span>
+                          </span>
+                        </td>
                         <td className="whitespace-nowrap px-3 py-2"><span className={cellStrongClass}>{work.account}</span><span className={`ml-1.5 text-[10px] ${faintClass}`}>{work.followers}</span></td>
                         <td className={`px-3 py-2 ${cellTitleClass}`}><a href={work.url} target="_blank" rel="noreferrer" className={`${light ? 'hover:text-brand' : 'hover:text-brand-soft'} hover:underline`} onClick={(event) => event.stopPropagation()}>{work.title} <span className={faintClass}>↗</span></a>{work.demo && <span className={`ml-1.5 rounded border px-1 py-0.5 text-[10px] ${light ? 'border-line text-muted' : 'border-white/15 text-[#8e9aab]'}`}>演示</span>}{work.zeroShot && <span className={`ml-1.5 rounded border px-1 py-0.5 text-[10px] ${light ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-emerald-300/20 bg-emerald-300/10 text-[#91d9b6]'}`}>零拍摄</span>}{!meta.likes?.trim() && <span className={`ml-1.5 rounded border px-1 py-0.5 text-[10px] ${light ? 'border-amber-200 text-amber-700' : 'border-amber-300/30 text-amber-200'}`}>指标待回填</span>}</td>
                         <td className={`num whitespace-nowrap px-3 py-2 ${cellMutedClass}`}>{work.durationS}s</td>
@@ -368,7 +540,7 @@ export function Today({
                         <td className={`whitespace-nowrap px-3 py-2 ${cellMutedClass}`}>{work.motif} · {work.layer}</td>
                         <td className={`whitespace-nowrap px-3 py-2 ${cellMutedClass}`}>{work.sponsored === 'no' ? '否' : work.sponsored === 'yes' ? `是 · ${work.sponsor ?? '品牌'}` : '存疑'}</td>
                         <td className={`num px-3 py-2 text-right font-semibold ${work.transferability >= 4 ? (light ? 'text-emerald-700' : 'text-[#7ce3b4]') : cellMutedClass}`}>{work.transferability}</td>
-                        <td className="whitespace-nowrap px-3 py-2 text-right"><button className={linkClass} onClick={() => setExpandedWorkId(expandedWorkId === work.id ? null : work.id)}>{expandedWorkId === work.id ? '收起' : '看拆解'}</button><button className={`ml-3 ${linkClass} disabled:cursor-not-allowed ${light ? 'disabled:text-muted' : 'disabled:text-[#5b6676]'}`} disabled={!work.templateId} title={!work.templateId ? '该作品结构暂不建议复用' : undefined} onClick={() => pickWork(work)}>用结构</button></td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right"><button className={linkClass} onMouseEnter={(event) => scheduleBreakdownOpen(work, event.currentTarget)} onMouseLeave={() => { cancelBreakdownOpen(); scheduleBreakdownClose(); }} onFocus={(event) => openBreakdown(work, event.currentTarget)} onBlur={scheduleBreakdownClose} onClick={(event) => openBreakdown(work, event.currentTarget)}>看拆解</button><button className={`ml-3 ${linkClass} disabled:cursor-not-allowed ${light ? 'disabled:text-muted' : 'disabled:text-[#5b6676]'}`} disabled={!work.templateId} title={!work.templateId ? '该作品结构暂不建议复用' : undefined} onClick={() => pickWork(work)}>用结构</button></td>
                       </tr>;
                     })}
                   </tbody>
@@ -384,33 +556,77 @@ export function Today({
         </div>
       </div>
 
-      <aside className="space-y-4">
-        <div className={`rounded-[14px] border p-4 ${light ? 'border-line bg-white' : 'border-[#3b4552] bg-[#202732]'}`}>
-          <div className={`text-[12px] font-medium ${light ? 'text-ink' : 'text-[#d5deec]'}`}>没有满意的参考？</div>
-          <p className={`mt-1 text-[11px] leading-5 ${light ? 'text-muted' : 'text-[#8998a9]'}`}>用一句话补充你的主题，生成另外 3 个切口。</p>
-          <textarea aria-label="描述你想创作的内容" value={intent} onChange={(event) => onIntentChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); } }} placeholder="例如：给产品经理实测一款 AI 会议纪要工具…" className={`mt-3 min-h-[92px] w-full resize-none rounded-md border p-3 text-[13px] leading-6 outline-none focus:border-brand ${light ? 'border-line bg-[#f7f8fa] text-ink placeholder:text-muted focus:bg-white' : 'border-white/10 bg-[#151b24] text-white placeholder:text-[#667487]'}`} />
-          <div className="mt-2 flex items-center justify-between gap-2"><select aria-label="内容形态" className={`rounded-full border px-2.5 py-1 text-[11px] outline-none ${light ? 'border-line bg-white text-ink' : 'border-white/10 bg-[#27303c] text-[#d5deec]'}`} value={contentFormat} onChange={(event) => onFormatChange(event.target.value as ContentFormat)}><option value="口播视频">口播视频</option><option value="图文">图文</option></select><button className="rounded-full bg-brand px-4 py-1.5 text-[12px] font-semibold text-white hover:opacity-90 disabled:opacity-40" onClick={submit} disabled={!intent.trim() || working}>{working ? '整理中…' : '生成切口 ↗'}</button></div>
-          <div className="mt-3 flex flex-wrap gap-1.5">{examples.slice(0, 2).map((example, index) => <button key={example} onClick={() => onIntentChange(example)} className={`rounded-full border px-2 py-1 text-[10px] ${light ? 'border-line text-muted hover:text-ink' : 'border-white/10 text-[#9eabba] hover:text-white'}`}>{index === 0 ? '工具实测' : '新手选择建议'}</button>)}</div>
-        </div>
+      <aside className="flex min-h-0 flex-col gap-4">
         <div className={`rounded-[14px] border p-4 ${light ? 'border-line bg-white' : 'border-white/10 bg-[#181e27]'}`}>
-          <div className={`text-[12px] font-medium ${light ? 'text-ink' : 'text-[#d5deec]'}`}>热词辅助</div>
-          <p className={`mt-1 text-[11px] ${faintClass}`}>只提供方向，不替代已验证的爆款参考。点词可查看出处与观察时间。</p>
-          <div className="mt-3 flex flex-wrap gap-2">{hotWordSeeds.map((word) => <button key={word.id} onClick={() => setActiveHotWordId(activeHotWordId === word.id ? null : word.id)} aria-pressed={activeHotWordId === word.id} className={`rounded-full px-2.5 py-1 text-[11px] ${activeHotWordId === word.id ? (light ? 'bg-brand/10 text-brand' : 'bg-brand/25 text-white') : light ? 'bg-[#f2f4f7] text-muted hover:bg-gray-200 hover:text-ink' : 'bg-white/5 text-[#a9b6c6] hover:bg-white/10 hover:text-white'}`}>#{word.word}</button>)}</div>
-          {activeHotWord && <div className={`mt-3 rounded-md border p-3 text-[11px] leading-5 ${light ? 'border-line bg-[#f7f8fa] text-muted' : 'border-white/10 bg-[#151b24] text-[#a9b6c6]'}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className={`text-[12px] font-medium ${light ? 'text-ink' : 'text-white'}`}>#{activeHotWord.word}</span>
-              <span className={`rounded border px-1.5 py-0.5 text-[10px] ${light ? 'border-line text-brand' : 'border-white/15 text-brand-soft'}`}>{activeHotWord.sourceType}</span>
-            </div>
-            <div className={`mt-1 ${faintClass}`}>{activeHotWord.platform} · 观察于 {activeHotWord.observedAt}{activeHotWord.rank ? ` · 第 ${activeHotWord.rank} 位` : ''}{activeHotWord.heat ? ` · ${activeHotWord.heat}` : ''}</div>
-            <p className={`mt-2 ${light ? 'text-ink' : 'text-[#cfd7e2]'}`}>依据：{activeHotWord.basis}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <a className={linkClass} href={activeHotWord.url} target="_blank" rel="noreferrer">查看出处 ↗</a>
-              <button className={linkClass} onClick={() => useHotWord(activeHotWord)}>带入输入框 →</button>
-              <button className={linkClass} onClick={() => onCreateHotWordTopic(activeHotWord)}>先建话题（暂无样本）→</button>
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className={`text-[12px] font-medium ${light ? 'text-ink' : 'text-[#d5deec]'}`}>热词辅助</div>
+            <button type="button" onClick={refreshHotWords} title="换一批演示热词" className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${chipClass}`}>↻ 刷新一批</button>
+          </div>
+          <p className={`mt-1 text-[11px] ${faintClass}`}>可多选，点词查看出处与观察时间 · 第 {hotBatch + 1}/{HOT_BATCH_COUNT} 批。</p>
+          <div className="mt-3 flex flex-wrap gap-2">{visibleHotWords.map((word) => {
+            const active = activeHotWordIds.includes(word.id);
+            const preview = previewHotWordId === word.id;
+            return <span
+              key={word.id}
+              className="relative inline-flex"
+              onMouseEnter={() => setPreviewHotWordId(word.id)}
+              onMouseLeave={() => setPreviewHotWordId((current) => current === word.id ? null : current)}
+              onFocus={() => setPreviewHotWordId(word.id)}
+              onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPreviewHotWordId((current) => current === word.id ? null : current); }}
+            >
+              <button onClick={() => toggleHotWord(word.id)} aria-pressed={active} className={`rounded-full px-2.5 py-1 text-[11px] ${active ? (light ? 'bg-brand/10 text-brand' : 'bg-brand/25 text-white') : light ? 'bg-[#f2f4f7] text-muted hover:bg-gray-200 hover:text-ink' : 'bg-white/5 text-[#a9b6c6] hover:bg-white/10 hover:text-white'}`}>#{word.word}</button>
+              {preview && <div className="absolute right-0 top-full z-30 w-[252px] pt-1.5">
+                <div className={`rounded-md border p-3 text-left text-[11px] leading-5 shadow-xl ${light ? 'border-line bg-white text-muted' : 'border-white/15 bg-[#1b232e] text-[#a9b6c6]'}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className={`text-[12px] font-medium ${light ? 'text-ink' : 'text-white'}`}>#{word.word}</span>
+                    <span className={`rounded border px-1.5 py-0.5 text-[10px] ${light ? 'border-line text-brand' : 'border-white/15 text-brand-soft'}`}>{word.sourceType}</span>
+                  </div>
+                  <div className={`mt-0.5 ${faintClass}`}>{word.platform} · 观察于 {word.observedAt}{word.rank ? ` · 第 ${word.rank} 位` : ''}{word.heat ? ` · ${word.heat}` : ''}</div>
+                  <p className={`mt-1 line-clamp-3 ${light ? 'text-ink' : 'text-[#cfd7e2]'}`}>依据：{word.basis}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <a className={linkClass} href={word.url} target="_blank" rel="noreferrer">出处 ↗</a>
+                    <button className={linkClass} onClick={() => useHotWord(word)}>带入输入框 →</button>
+                    <button className={linkClass} onClick={() => onCreateHotWordTopic(word)}>建话题 →</button>
+                  </div>
+                </div>
+              </div>}
+            </span>;
+          })}</div>
+          {activeHotWordIds.length > 0 && <div className={`mt-2 flex items-center justify-between gap-2 text-[10px] ${faintClass}`}>
+            <span>已选 {activeHotWordIds.length} 个{activeHotWordIds.length > 1 ? ' · 按组合计算' : ''}</span>
+            <button className={linkClass} onClick={() => setActiveHotWordIds([])}>清空</button>
           </div>}
         </div>
-        <div className={`rounded-[14px] border p-4 text-[11px] leading-5 ${light ? 'border-line text-muted' : 'border-white/10 text-[#738094]'}`}>推荐逻辑：先看内容是否已经验证，再看结构能否迁移。最终稿由你编辑，产品不保证成片相似度或播放表现。</div>
+
+        <div className={`rounded-[14px] border p-3 ${light ? 'border-line bg-white' : 'border-white/10 bg-[#181e27]'}`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[12px] font-medium ${light ? 'text-ink' : 'text-[#d5deec]'}`}>趋势与推荐</span>
+            <span className={`rounded-full border px-1.5 py-0.5 text-[9px] ${light ? 'border-line text-muted' : 'border-white/15 text-[#8e9aab]'}`}>AI 预测 · 占位</span>
+          </div>
+          {prediction ? <>
+            <div className="mt-2 flex items-baseline justify-between text-[11px]">
+              <span className={faintClass}>未来 7 天热度</span>
+              <span className={`num font-medium ${prediction.change >= 0 ? (light ? 'text-emerald-600' : 'text-[#7ce3b4]') : 'text-rose-500'}`}>{prediction.change >= 0 ? '+' : ''}{prediction.change}%</span>
+            </div>
+            <TrendChart series={prediction.series} light={light} />
+            <div className={`flex justify-between text-[10px] ${faintClass}`}><span>今天</span><span>第 4 天</span><span>第 7 天</span></div>
+            <div className={`mt-3 border-t pt-2 ${dividerClass}`}>
+              <div className="flex items-end justify-between">
+                <span className={`text-[11px] ${faintClass}`}>推荐指数</span>
+                <span className="num"><span className={`text-[18px] font-semibold ${light ? 'text-ink' : 'text-white'}`}>{prediction.score}</span><span className={`text-[10px] ${faintClass}`}>/100</span></span>
+              </div>
+              <div className={`mt-1.5 h-1.5 overflow-hidden rounded-full ${light ? 'bg-gray-100' : 'bg-white/10'}`}>
+                <div className={`h-full rounded-full ${prediction.score >= 72 ? 'bg-brand' : 'bg-orange-400'}`} style={{ width: `${prediction.score}%` }} />
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+                <span className={`font-medium ${light ? 'text-brand' : 'text-brand-soft'}`}>{prediction.label}</span>
+                <span className={faintClass}>基于已选 {activeHotWords.length} 个热词</span>
+              </div>
+            </div>
+          </> : <p className={`mt-2 rounded-md border border-dashed px-2.5 py-3 text-[11px] leading-5 ${light ? 'border-line text-muted' : 'border-white/10 text-[#738094]'}`}>勾选上方热词后，这里会实时生成 7 天热度曲线与推荐指数。</p>}
+        </div>
+
+        <p className={`mt-auto pt-4 text-[11px] leading-5 ${light ? 'text-muted' : 'text-[#738094]'}`}>推荐逻辑：先看内容是否已经验证，再看结构能否迁移。最终稿由你编辑。</p>
       </aside>
     </div>
 
@@ -428,6 +644,37 @@ export function Today({
       {blockedCandidates.length > 0 && <div className={`mt-4 text-[12px] ${light ? 'text-amber-700' : 'text-[#d8bd8d]'}`}>另有 {blockedCandidates.length} 条被账号策略过滤，不参与排序。</div>}
       {decisions.length > 0 && <ul className={`mt-4 space-y-2 border-t pt-3 ${dividerClass}`}>{decisions.map((decision) => <li key={decision.id} className={`flex flex-wrap items-center justify-between gap-2 text-[12px] ${light ? 'text-muted' : 'text-[#9da9b7]'}`}><span><span className={`${statusTone[decision.status]} mr-1`}>{statusText[decision.status]}</span><span className={light ? 'text-ink' : 'text-[#cfd7e2]'}>{decision.title}</span><span className={`mx-1 ${light ? 'text-muted' : 'text-[#4f5c6d]'}`}>·</span>{decision.reason}</span><button className={linkClass} onClick={() => onRestore(decision.id)}>撤销</button></li>)}</ul>}
     </details>
+
+    {breakdown && breakdownWork && createPortal(
+      <div
+        role="dialog"
+        aria-label={`作品拆解：${breakdownWork.title}`}
+        onMouseEnter={cancelBreakdownClose}
+        onMouseLeave={scheduleBreakdownClose}
+        className={`fixed z-[60] w-[380px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-[14px] border p-4 shadow-2xl ${light ? 'border-line bg-white' : 'border-white/15 bg-[#1b232e]'}`}
+        style={{ left: breakdown.left, top: breakdown.top, maxHeight: `calc(100vh - ${breakdown.top + 12}px)` }}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className={`text-[10px] ${light ? 'text-brand' : 'text-brand-soft'}`}>作品拆解 · {breakdownWork.account}</div>
+            <h3 className={`mt-0.5 text-[14px] font-semibold leading-5 ${light ? 'text-ink' : 'text-white'}`}>{breakdownWork.title}</h3>
+          </div>
+          <button className={`shrink-0 text-[13px] ${light ? 'text-muted hover:text-ink' : 'text-[#8998a9] hover:text-white'}`} onClick={() => setBreakdown(null)} aria-label="关闭拆解">×</button>
+        </div>
+        <p className={`mt-2 line-clamp-3 text-[12px] leading-5 ${light ? 'text-ink' : 'text-[#c3ccd8]'}`}>{breakdownWork.summary}</p>
+        <div className={`mt-2.5 grid grid-cols-2 gap-2 text-[11px] ${bodyClass}`}>
+          <span>钩子<br /><b className={`font-medium ${light ? 'text-ink' : 'text-white'}`}>{breakdownWork.hookType}</b></span>
+          <span>节奏<br /><b className={`font-medium ${light ? 'text-ink' : 'text-white'}`}>{breakdownWork.pacing} · {breakdownWork.cutsPerMin} 切镜/分</b></span>
+          <span>中位镜头<br /><b className={`font-medium ${light ? 'text-ink' : 'text-white'}`}>{breakdownWork.medianShotS}s</b></span>
+          <span>建议模板<br /><b className={`font-medium ${light ? 'text-ink' : 'text-white'}`}>{templates.find((item) => item.id === breakdownWork.templateId)?.name ?? '暂不复用'}</b></span>
+        </div>
+        <div className={`mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2 text-[11px] ${dividerClass}`}>
+          <a className={linkClass} href={breakdownWork.url} target="_blank" rel="noreferrer">{breakdownWork.demo ? '搜索相关视频 ↗' : '打开原片 ↗'}</a>
+          {breakdownWork.templateId && <button className={linkClass} onClick={() => { setBreakdown(null); pickWork(breakdownWork); }}>选择模板开始写 →</button>}
+        </div>
+      </div>,
+      document.body,
+    )}
 
     {picking && <TemplatePicker templates={templates} topic={candidateToTopic(picking)} selected={selectedTemplate} onSelect={setSelectedTemplate} onClose={() => setPicking(null)} onConfirm={() => { onAdopt(picking, selectedTemplate); setPicking(null); }} />}
     {pickingWork && <TemplatePicker templates={templates} topic={{ title: `参考：${pickingWork.title}` }} selected={selectedTemplate} onSelect={setSelectedTemplate} onClose={() => setPickingWork(null)} onConfirm={() => { onAdoptWork(pickingWork, selectedTemplate); setPickingWork(null); }} />}
