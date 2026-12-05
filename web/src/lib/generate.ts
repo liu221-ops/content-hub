@@ -87,6 +87,7 @@ function withShootingPlan(draft: Draft, topic: Topic, profile: Profile): Draft {
   return {
     ...draft,
     coverText: draft.coverText ?? clip(topic.title.replace(/^用「[^」]+」重做：/, ''), 16),
+    coverLayout: draft.coverLayout ?? '封面构图：左侧大字结论，右侧放任务界面 / 结果截图，字幕只压截图下缘',
     targetDuration: draft.targetDuration ?? '60–90 秒',
     shots: draft.shots ?? [
       { id: 'shot-1', time: '00:00–00:05', visual: '首帧直接展示结果或核心问题，人物口播入镜', line: firstLine, caption: '大字突出结果，不铺垫' },
@@ -126,7 +127,7 @@ function applyProfile(draft: Draft, profile: Profile): Draft {
     line: scrubText(shot.line, profile),
     caption: scrubText(shot.caption, profile),
   }));
-  return { ...draft, blocks, titles, shots, coverText: draft.coverText ? scrubText(draft.coverText, profile) : draft.coverText };
+  return { ...draft, blocks, titles, shots, coverText: draft.coverText ? scrubText(draft.coverText, profile) : draft.coverText, coverLayout: draft.coverLayout ? scrubText(draft.coverLayout, profile) : draft.coverLayout };
 }
 
 export function generateDraft(topic: Topic, template: Template, profile: Profile): Draft {

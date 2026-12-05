@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ParagraphKind, ParagraphMeta, Profile, ScriptProject } from '../data/entities';
 import type { Draft, ShootingShot, Template } from '../types';
 import { generateDraft } from '../lib/generate';
@@ -40,12 +40,61 @@ function defaultPrep(profile: Profile) {
   };
 }
 
+function toSeconds(value: string) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/** 导出前检查：时间码格式、相邻镜头是否连续、总时长 */
+function checkShots(shots: ShootingShot[]) {
+  const issues: string[] = [];
+  let previousEnd: number | null = null;
+  shots.forEach((shot, index) => {
+    const match = /^(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})$/.exec(shot.time.trim());
+    if (!match) {
+      issues.push(`镜头 ${index + 1} 时间码格式应为 00:00–00:05`);
+      previousEnd = null;
+      return;
+    }
+    const start = toSeconds(match[1]);
+    const end = toSeconds(match[2]);
+    if (start === null || end === null || end <= start) {
+      issues.push(`镜头 ${index + 1} 结束时间需大于开始时间`);
+      return;
+    }
+    if (previousEnd !== null && start !== previousEnd) {
+      issues.push(start > previousEnd
+        ? `镜头 ${index + 1} 与上一镜之间有 ${start - previousEnd} 秒空档`
+        : `镜头 ${index + 1} 与上一镜重叠 ${previousEnd - start} 秒`);
+    }
+    previousEnd = end;
+  });
+  return { issues, totalSeconds: previousEnd };
+}
+
+type SectionKey = 'content' | 'shots' | 'publish' | 'prep' | 'sources' | 'check';
+
 export function Editor({ project, template, profile, onChange, onBack }: { project: ScriptProject; template: Template; profile: Profile; onChange: (project: ScriptProject) => void; onBack: () => void }) {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState('');
+  const [activeSection, setActiveSection] = useState<SectionKey>('content');
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(''), 2600);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
   const draft = project.draft;
   const topic = project.topic;
   const prep = project.prep ?? defaultPrep(profile);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreviewOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [previewOpen]);
 
   function metaOf(key: string): ParagraphMeta {
     return project.paragraphMeta?.[key] ?? defaultMeta(key, topic.sources.length > 0);
@@ -68,8 +117,39 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
     titles[index] = value;
     updateDraft({ ...draft, titles });
   }
-  function updateShot(id: string, key: keyof Omit<ShootingShot, 'id'>, value: string) {
+  function updateShot(id: string, key: keyof Omit<ShootingShot, 'id' | 'extras'>, value: string) {
     updateDraft({ ...draft, shots: (draft.shots ?? []).map((shot) => shot.id === id ? { ...shot, [key]: value } : shot) });
+  }
+  function updateShotExtra(id: string, columnId: string, value: string) {
+    updateDraft({ ...draft, shots: (draft.shots ?? []).map((shot) => shot.id === id ? { ...shot, extras: { ...(shot.extras ?? {}), [columnId]: value } } : shot) });
+  }
+  function addShot() {
+    const list = draft.shots ?? [];
+    const last = list[list.length - 1];
+    let next = '00:00–00:05';
+    if (last) {
+      const match = /^(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})$/.exec(last.time.trim());
+      if (match) {
+        const end = Number(match[3]) * 60 + Number(match[4]);
+        const pad = (input: number) => String(input).padStart(2, '0');
+        const format = (seconds: number) => `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
+        next = `${format(end)}–${format(end + 5)}`;
+      }
+    }
+    updateDraft({ ...draft, shots: [...list, { id: `shot_${Date.now().toString(36)}`, time: next, visual: '', line: '', caption: '' }] });
+  }
+  function removeShot(id: string) {
+    updateDraft({ ...draft, shots: (draft.shots ?? []).filter((shot) => shot.id !== id) });
+  }
+  function addShotColumn() {
+    const columns = draft.shotColumns ?? [];
+    updateDraft({ ...draft, shotColumns: [...columns, { id: `col_${Date.now().toString(36)}`, label: `自定义列 ${columns.length + 1}` }] });
+  }
+  function updateShotColumnLabel(id: string, label: string) {
+    updateDraft({ ...draft, shotColumns: (draft.shotColumns ?? []).map((column) => column.id === id ? { ...column, label } : column) });
+  }
+  function removeShotColumn(id: string) {
+    updateDraft({ ...draft, shotColumns: (draft.shotColumns ?? []).filter((column) => column.id !== id) });
   }
   function generate() {
     setLoading(true);
@@ -88,8 +168,18 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
   const draftText = [draft.titles[draft.selectedTitle], ...Object.values(draft.blocks)].join('\n');
   const bannedHits = profile.banned.filter((word) => word && draftText.includes(word));
   const similarity = scriptSimilarity(project, template);
+  const checks = checkShots(draft.shots ?? []);
   const hasFinal = Boolean(project.finalDraft);
   const changedAfterFinal = hasFinal && project.finalDraft ? draftSignature(project.finalDraft) !== draftSignature(draft) : false;
+
+  const sections: { key: SectionKey; label: string; desc: string; badge: string }[] = [
+    { key: 'content', label: '脚本内容', desc: '标题与正文段落', badge: `${template.fields.length} 项` },
+    { key: 'shots', label: '分镜拍摄稿', desc: '时间、画面、台词、字幕', badge: `${draft.shots?.length ?? 0} 镜` },
+    { key: 'publish', label: '发布包装', desc: '封面、时长、构图', badge: '' },
+    { key: 'prep', label: '拍摄准备', desc: '人员与物料', badge: '' },
+    { key: 'sources', label: '参考来源', desc: '主题素材与相似度', badge: `${topic.sources.length} 条` },
+    { key: 'check', label: '导出检查', desc: '时间码、总时长、资源', badge: checks.issues.length ? `${checks.issues.length} 处待修` : '通过' },
+  ];
 
   function finalize() {
     if (hasError) return;
@@ -111,6 +201,7 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
 
   async function exportDraft() {
     if (hasError) return;
+    if (checks.issues.length > 0 && !window.confirm(`时间码还有 ${checks.issues.length} 处问题，仍要导出吗？\n\n${checks.issues.slice(0, 4).join('\n')}`)) return;
     const meta = Object.fromEntries(template.fields.map((field) => [field.key, metaOf(field.key)]));
     const markdown = draftToMarkdown(draft, template, { sources: topic.sources, meta, prep });
     try {
@@ -128,13 +219,11 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
     }
   }
 
-  return <section className="mx-auto max-w-[1280px]">
-    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <div className="mb-1 text-[12px] text-muted">脚本项目 / 自动保存</div>
-        <h1 className="text-[20px] font-semibold">{topic.title}</h1>
-        <p className="mt-1 text-[12px] text-muted">{template.name} · {template.desc}</p>
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+  return <section className="mx-auto max-w-[1280px] pb-24">
+    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="rounded-full border border-line bg-[#fafafa] px-2 py-0.5 text-muted">{template.name}</span>
           {hasFinal ? (
             <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700">已确认最终版本{project.finalizedAt ? ` · ${formatDateTime(project.finalizedAt)}` : ''}</span>
           ) : (
@@ -142,30 +231,38 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
           )}
           {changedAfterFinal && <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-blue-700">确认后有修改</span>}
         </div>
+        <h1 className="mt-1.5 text-[24px] font-semibold leading-[1.35] tracking-tight text-ink">{draft.titles[draft.selectedTitle] || topic.title}</h1>
+        <p className="mt-1 line-clamp-1 text-[12px] text-muted">主题：{topic.title} · 更新于 {formatDateTime(project.updatedAt)}</p>
       </div>
-      <button className="btn-secondary" onClick={onBack}>返回我的草稿</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn-secondary" onClick={() => setPreviewOpen(true)} aria-haspopup="dialog">实时预览</button>
+        <button className="btn-secondary" onClick={onBack}>返回我的草稿</button>
+      </div>
     </div>
 
-    <div className="grid gap-5 lg:grid-cols-9">
-      <div className="min-w-0 space-y-4 lg:col-span-5">
-        <div className="section-panel">
-          <div className="mb-4 flex items-center justify-between border-b border-line pb-3"><h2 className="section-heading">发布包装</h2><span className="text-[11px] text-muted">修改会实时写入当前项目</span></div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="text-[12px] text-muted sm:col-span-2">封面文案<input aria-label="封面文案" className="input mt-1 h-9 w-full text-[13px] text-ink" value={draft.coverText ?? ''} onChange={(event) => updateDraft({ ...draft, coverText: event.target.value })} /></label>
-            <label className="text-[12px] text-muted">目标时长<input aria-label="目标时长" className="input mt-1 h-9 w-full text-[13px] text-ink" value={draft.targetDuration ?? ''} onChange={(event) => updateDraft({ ...draft, targetDuration: event.target.value })} /></label>
-          </div>
-        </div>
+    <div className="grid items-start gap-5 lg:grid-cols-[200px_minmax(0,1fr)]">
+      <nav aria-label="脚本编辑分区" className="flex gap-1 overflow-x-auto lg:sticky lg:top-[72px] lg:flex-col">
+        {sections.map((item, index) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => setActiveSection(item.key)}
+            aria-current={activeSection === item.key ? 'true' : undefined}
+            className={`shrink-0 rounded-md border px-3 py-2 text-left transition lg:w-full ${activeSection === item.key ? 'border-line bg-white shadow-sm' : 'border-transparent text-muted hover:bg-white/60 hover:text-ink'}`}
+          >
+            <div className="flex items-center gap-2">
+              <span className="num text-[10px] text-muted">{String(index + 1).padStart(2, '0')}</span>
+              <span className={`text-[12.5px] ${activeSection === item.key ? 'font-medium text-ink' : ''}`}>{item.label}</span>
+            </div>
+            <div className="mt-0.5 hidden text-[10px] text-muted lg:block">{item.desc}{item.badge ? ` · ${item.badge}` : ''}</div>
+          </button>
+        ))}
+      </nav>
 
-        <div className="section-panel">
-          <div className="mb-3 border-b border-line pb-3"><h2 className="section-heading">拍摄准备</h2><p className="mt-1 text-[11px] text-muted">人员与物料清单会随拍摄稿一起导出，可按实际条件修改。</p></div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-[11px] text-muted">人员安排<textarea aria-label="人员安排" className="input mt-1 min-h-[88px] w-full resize-y py-2 text-[13px] text-ink" value={prep.crew} onChange={(event) => updatePrep({ crew: event.target.value })} /></label>
-            <label className="text-[11px] text-muted">物料清单<textarea aria-label="物料清单" className="input mt-1 min-h-[88px] w-full resize-y py-2 text-[13px] text-ink" value={prep.materials} onChange={(event) => updatePrep({ materials: event.target.value })} /></label>
-          </div>
-        </div>
-
-        <div className="section-panel">
+      <div className="min-w-0">
+        {activeSection === 'content' && <div className="section-panel">
           <div className="mb-4 flex items-center justify-between border-b border-line pb-3"><h2 className="section-heading">脚本内容</h2><span className="text-[12px] text-muted">{template.fields.length} 个可编辑元素</span></div>
+          {bannedHits.length > 0 && <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-800"><span className="font-medium">命中账号禁忌词：</span>{bannedHits.join('、')}。可在「创作配置」里调整。</div>}
           {loading ? <div className="py-16 text-center text-[13px] text-muted" role="status">正在按模板重新生成…</div> : template.fields.map((field) => {
             const value = draft.blocks[field.key] ?? '';
             const count = Array.from(value).length;
@@ -189,53 +286,162 @@ export function Editor({ project, template, profile, onChange, onBack }: { proje
               </div>
             </div>;
           })}
-        </div>
+        </div>}
 
-        <div className="section-panel">
-          <div className="mb-4 border-b border-line pb-3"><h2 className="section-heading">分镜拍摄稿</h2><p className="mt-1 text-[11px] text-muted">时间、画面、台词和字幕都可按你的实际拍摄方式修改。</p></div>
-          <div className="space-y-3">{(draft.shots ?? []).map((shot, index) => <div key={shot.id} className="rounded-md border border-line bg-[#fafafa] p-3">
-            <div className="mb-3 flex items-center justify-between gap-3"><span className="font-medium">镜头 {index + 1}</span><input aria-label={`镜头 ${index + 1} 时间`} className="input h-8 w-32" value={shot.time} onChange={(event) => updateShot(shot.id, 'time', event.target.value)} /></div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-[11px] text-muted">画面 / 动作<textarea aria-label={`镜头 ${index + 1} 画面`} className="input mt-1 min-h-[76px] w-full resize-y py-2 text-ink" value={shot.visual} onChange={(event) => updateShot(shot.id, 'visual', event.target.value)} /></label>
-              <label className="text-[11px] text-muted">台词<textarea aria-label={`镜头 ${index + 1} 台词`} className="input mt-1 min-h-[76px] w-full resize-y py-2 text-ink" value={shot.line} onChange={(event) => updateShot(shot.id, 'line', event.target.value)} /></label>
-              <label className="text-[11px] text-muted sm:col-span-2">字幕 / 动效<input aria-label={`镜头 ${index + 1} 字幕`} className="input mt-1 h-9 w-full text-ink" value={shot.caption} onChange={(event) => updateShot(shot.id, 'caption', event.target.value)} /></label>
+        {activeSection === 'shots' && <div className="section-panel">
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
+            <div><h2 className="section-heading">分镜拍摄稿</h2><p className="mt-1 text-[11px] text-muted">按镜头逐行填写，时间码保持连续；可自行添加镜头和自定义列。</p></div>
+            <div className="flex items-center gap-1.5">
+              <button type="button" className="btn-secondary h-7 px-2 text-[11px]" onClick={addShot}>+ 添加镜头</button>
+              <button type="button" className="btn-secondary h-7 px-2 text-[11px]" onClick={addShotColumn}>+ 添加列</button>
             </div>
-          </div>)}</div>
-        </div>
-
-        {bannedHits.length > 0 && <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-[12px] text-amber-800"><span className="font-medium">命中账号禁忌词：</span>{bannedHits.join('、')}。可在「账号设置」里调整。</div>}
-        <div className="rounded-md border border-line bg-[#fafafa] px-4 py-3 text-[12px] text-muted"><span className="font-medium text-ink">账号策略</span><div>抖音标题 ≤30 字 · 不引流、不写海外模型名</div><div className="mt-1">语气：{profile.tone} · 资源：{profile.resources || '未填写'}</div><div className="mt-1">生成已应用：开场语气、结尾称呼、拍摄方式{profile.banned.length ? ` · 规避 ${profile.banned.length} 个禁忌词` : ''}</div></div>
-      </div>
-
-      <div className="min-w-0 space-y-4 lg:col-span-4">
-        {topic.sources.length > 0 && <div className="section-panel">
-          <div className="mb-2 border-b border-line pb-2"><h2 className="section-heading">主题参考来源</h2><p className="mt-0.5 text-[11px] text-muted">导出拍摄稿时会一并附上，发布前逐条核对。</p></div>
-          <ul className="space-y-1.5 text-[12px] leading-5">{topic.sources.map((source, index) => <li key={`${source.url}-${index}`} className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0 rounded border border-line bg-[#fafafa] px-1 text-[10px] text-muted">{source.platform}</span><a className="min-w-0 break-all text-brand hover:underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[780px] border-collapse text-[12px]">
+              <thead>
+                <tr className="border-b border-line text-left text-[11px] text-muted">
+                  <th className="w-10 px-2 py-2 font-medium">#</th>
+                  <th className="w-[110px] px-2 py-2 font-medium">时间</th>
+                  <th className="px-2 py-2 font-medium">画面 / 动作</th>
+                  <th className="px-2 py-2 font-medium">台词</th>
+                  <th className="px-2 py-2 font-medium">字幕 / 动效</th>
+                  {(draft.shotColumns ?? []).map((column) => (
+                    <th key={column.id} className="min-w-[120px] px-2 py-2 font-medium">
+                      <div className="flex items-center gap-1">
+                        <input aria-label={`自定义列名 ${column.label}`} className="min-w-0 flex-1 bg-transparent text-[11px] font-medium outline-none" value={column.label} onChange={(event) => updateShotColumnLabel(column.id, event.target.value)} />
+                        <button type="button" className="shrink-0 text-muted hover:text-red-600" aria-label={`删除列 ${column.label}`} onClick={() => removeShotColumn(column.id)}>×</button>
+                      </div>
+                    </th>
+                  ))}
+                  <th className="w-8 px-1 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {(draft.shots ?? []).map((shot, index) => (
+                  <tr key={shot.id} className="border-b border-line align-top last:border-0">
+                    <td className="num px-2 py-2 text-muted">{String(index + 1).padStart(2, '0')}</td>
+                    <td className="px-2 py-2">
+                      <input aria-label={`镜头 ${index + 1} 时间`} className="input h-8 w-full text-[12px]" value={shot.time} onChange={(event) => updateShot(shot.id, 'time', event.target.value)} />
+                    </td>
+                    <td className="px-2 py-2">
+                      <textarea aria-label={`镜头 ${index + 1} 画面`} rows={2} className="input w-full resize-y py-1 text-[12px] text-ink" value={shot.visual} onChange={(event) => updateShot(shot.id, 'visual', event.target.value)} />
+                    </td>
+                    <td className="px-2 py-2">
+                      <textarea aria-label={`镜头 ${index + 1} 台词`} rows={2} className="input w-full resize-y py-1 text-[12px] text-ink" value={shot.line} onChange={(event) => updateShot(shot.id, 'line', event.target.value)} />
+                    </td>
+                    <td className="px-2 py-2">
+                      <textarea aria-label={`镜头 ${index + 1} 字幕`} rows={2} className="input w-full resize-y py-1 text-[12px] text-ink" value={shot.caption} onChange={(event) => updateShot(shot.id, 'caption', event.target.value)} />
+                    </td>
+                    {(draft.shotColumns ?? []).map((column) => (
+                      <td key={column.id} className="px-2 py-2">
+                        <textarea aria-label={`镜头 ${index + 1} ${column.label}`} rows={2} className="input w-full resize-y py-1 text-[12px] text-ink" value={shot.extras?.[column.id] ?? ''} onChange={(event) => updateShotExtra(shot.id, column.id, event.target.value)} />
+                      </td>
+                    ))}
+                    <td className="px-1 py-2 align-top">
+                      <button type="button" className="text-[12px] text-muted hover:text-red-600" aria-label={`删除镜头 ${index + 1}`} onClick={() => removeShot(shot.id)}>×</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {(draft.shots ?? []).length === 0 && <p className="mt-2 text-[12px] text-muted">还没有镜头，点「+ 添加镜头」开始写第一行。</p>}
         </div>}
-        {project.sourceWorkId && <div className="section-panel">
-          <div className="flex items-end justify-between gap-3"><div><h2 className="text-[13px] font-medium">脚本元素相似度</h2><p className="mt-1 text-[11px] text-muted">按标题、封面、内容字段和分镜元素的修改程度估算</p></div><span className="num text-[28px] font-semibold text-brand">{similarity}%</span></div>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${similarity}%` }} /></div>
-          <p className="mt-2 text-[10px] leading-4 text-muted">仅反馈脚本元素的保留程度，不代表成片相似度、播放表现或爆款概率。</p>
+
+        {activeSection === 'publish' && <div className="section-panel">
+          <div className="mb-4 border-b border-line pb-3"><h2 className="section-heading">发布包装</h2><p className="mt-1 text-[11px] text-muted">封面文案、目标时长与构图会在导出稿和预览里一并带出。</p></div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="text-[12px] text-muted sm:col-span-2">封面文案<input aria-label="封面文案" className="input mt-1 h-9 w-full text-[13px] text-ink" value={draft.coverText ?? ''} onChange={(event) => updateDraft({ ...draft, coverText: event.target.value })} /></label>
+            <label className="text-[12px] text-muted">目标时长<input aria-label="目标时长" className="input mt-1 h-9 w-full text-[13px] text-ink" value={draft.targetDuration ?? ''} onChange={(event) => updateDraft({ ...draft, targetDuration: event.target.value })} /></label>
+            <label className="text-[12px] text-muted sm:col-span-3">封面构图<input aria-label="封面构图" className="input mt-1 h-9 w-full text-[13px] text-ink" value={draft.coverLayout ?? ''} onChange={(event) => updateDraft({ ...draft, coverLayout: event.target.value })} placeholder="主体放哪、文字压哪、截图/字幕怎么摆" /></label>
+          </div>
         </div>}
-        <div className="section-panel lg:sticky lg:top-5">
-          <div className="mb-3 border-b border-line pb-3"><h2 className="section-heading">实时预览</h2><p className="mt-0.5 text-[11px] text-muted">标题、正文与分镜同步更新</p></div>
-          <fieldset disabled={loading} className="mb-5 space-y-2"><legend className="mb-2 text-[12px] font-medium">标题版本 <span className="font-normal text-muted">（可编辑，≤30 字）</span></legend>{draft.titles.map((title, index) => <div key={index} className={`flex items-center gap-2 rounded border p-2 text-[12px] ${draft.selectedTitle === index ? 'border-brand bg-blue-50' : 'border-line'}`}><input type="radio" aria-label={`选择标题 ${index + 1}`} name="draft-title" className="shrink-0 accent-brand" checked={draft.selectedTitle === index} onChange={() => updateDraft({ ...draft, selectedTitle: index })} /><input aria-label={`标题版本 ${index + 1}`} className="min-w-0 flex-1 bg-transparent outline-none" value={title} onChange={(event) => updateTitle(index, event.target.value)} /><span className={`num shrink-0 text-[10px] ${Array.from(title).length > 30 ? 'text-red-600' : 'text-muted'}`}>{Array.from(title).length}/30</span></div>)}</fieldset>
-          <div className="border-t border-line pt-4"><div className="mb-2 inline-block rounded bg-[#202732] px-3 py-2 text-[13px] font-medium text-white">{draft.coverText || '封面文案待填写'}</div><h2 className="mb-2 text-[20px] font-semibold leading-[1.5]">{draft.titles[draft.selectedTitle] || '标题待填写'}</h2><div className="mb-5 text-[11px] text-muted">目标时长：{draft.targetDuration || '待填写'}</div>{template.fields.map((field) => {
-            const meta = metaOf(field.key);
-            const source = meta.sourceIndex !== undefined ? topic.sources[meta.sourceIndex] : undefined;
-            return <div key={field.key} className="mb-5">
-              <div className="mb-1 flex flex-wrap items-center gap-2 text-[12px] text-muted">
-                <span>{field.label}</span>
-                <span className={`rounded border px-1 text-[10px] ${meta.kind === 'fact' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>{meta.kind === 'fact' ? '已知事实' : '建议 / 判断'}</span>
-                {source && <span className="min-w-0 truncate text-[10px]">来源：{source.title}</span>}
+
+        {activeSection === 'prep' && <div className="section-panel">
+          <div className="mb-3 border-b border-line pb-3"><h2 className="section-heading">拍摄准备</h2><p className="mt-1 text-[11px] text-muted">人员与物料清单会随拍摄稿一起导出，可按实际条件修改。</p></div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-[11px] text-muted">人员安排<textarea aria-label="人员安排" className="input mt-1 min-h-[88px] w-full resize-y py-2 text-[13px] text-ink" value={prep.crew} onChange={(event) => updatePrep({ crew: event.target.value })} /></label>
+            <label className="text-[11px] text-muted">物料清单<textarea aria-label="物料清单" className="input mt-1 min-h-[88px] w-full resize-y py-2 text-[13px] text-ink" value={prep.materials} onChange={(event) => updatePrep({ materials: event.target.value })} /></label>
+          </div>
+        </div>}
+
+        {activeSection === 'sources' && <div className="space-y-4">
+          <div className="section-panel">
+            <div className="mb-2 border-b border-line pb-2"><h2 className="section-heading">主题参考来源</h2><p className="mt-0.5 text-[11px] text-muted">导出拍摄稿时会一并附上，发布前逐条核对。</p></div>
+            {topic.sources.length > 0 ? <ul className="space-y-1.5 text-[12px] leading-5">{topic.sources.map((source, index) => <li key={`${source.url}-${index}`} className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0 rounded border border-line bg-[#fafafa] px-1 text-[10px] text-muted">{source.platform}</span><a className="min-w-0 break-all text-brand hover:underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul> : <p className="text-[12px] text-muted">这条脚本没有关联来源，内容按当前账号定位与模板生成。</p>}
+          </div>
+          {project.sourceWorkId && <div className="section-panel">
+            <div className="flex items-end justify-between gap-3"><div><h2 className="text-[13px] font-medium">脚本元素相似度</h2><p className="mt-1 text-[11px] text-muted">按标题、封面、内容字段和分镜元素的修改程度估算</p></div><span className="num text-[28px] font-semibold text-brand">{similarity}%</span></div>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${similarity}%` }} /></div>
+            <p className="mt-2 text-[10px] leading-4 text-muted">仅反馈脚本元素的保留程度，不代表成片相似度、播放表现或爆款概率。</p>
+          </div>}
+        </div>}
+
+        {activeSection === 'check' && <div className="space-y-4">
+          <div className="section-panel">
+            <div className="mb-3 border-b border-line pb-3"><h2 className="section-heading">导出前检查</h2><p className="mt-1 text-[11px] text-muted">核对时间码是否连续、总时长和拍摄资源，导出时会再确认一次。</p></div>
+            <div className="grid gap-2 text-[12px] sm:grid-cols-3">
+              <div className="rounded-md border border-line bg-[#fafafa] px-3 py-2">
+                <div className="text-[11px] text-muted">时间码</div>
+                <div className={`mt-0.5 font-medium ${checks.issues.length ? 'text-amber-700' : 'text-emerald-700'}`}>{checks.issues.length ? `${checks.issues.length} 处待修` : '连续'}</div>
               </div>
-              {field.type === 'list' ? <ul className="list-disc space-y-1 pl-5 text-[14px] leading-[1.6]">{(draft.blocks[field.key] ?? '').split('\n').filter(Boolean).map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="whitespace-pre-wrap text-[14px] leading-[1.6]">{draft.blocks[field.key] || '（待填写）'}</p>}
-            </div>;
-          })}<div className="border-t border-line pt-4"><div className="mb-2 text-[12px] font-medium">分镜预览</div>{(draft.shots ?? []).map((shot) => <div key={shot.id} className="mb-3 rounded bg-[#fafafa] p-2 text-[11px] leading-5"><span className="num text-brand">{shot.time}</span><p className="mt-1 text-ink">{shot.line}</p><p className="text-muted">{shot.visual}</p></div>)}</div></div>
-        </div>
+              <div className="rounded-md border border-line bg-[#fafafa] px-3 py-2">
+                <div className="text-[11px] text-muted">总时长</div>
+                <div className="num mt-0.5 font-medium text-ink">{checks.totalSeconds !== null ? `${checks.totalSeconds} 秒` : '待补'}<span className="ml-1 text-[10px] font-normal text-muted">目标 {draft.targetDuration || '待填'}</span></div>
+              </div>
+              <div className="rounded-md border border-line bg-[#fafafa] px-3 py-2">
+                <div className="text-[11px] text-muted">拍摄资源</div>
+                <div className={`mt-0.5 font-medium ${prep.crew.trim() && prep.materials.trim() ? 'text-emerald-700' : 'text-amber-700'}`}>{prep.crew.trim() && prep.materials.trim() ? '人员和物料已填' : '待补充'}</div>
+              </div>
+            </div>
+            {checks.issues.length > 0 && <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[11px] text-amber-700">{checks.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
+          </div>
+          <div className="rounded-md border border-line bg-[#fafafa] px-4 py-3 text-[12px] text-muted"><span className="font-medium text-ink">账号策略</span><div>抖音标题 ≤30 字 · 不引流、不写海外模型名</div><div className="mt-1">语气：{profile.tone} · 资源：{profile.resources || '未填写'}</div><div className="mt-1">生成已应用：开场语气、结尾称呼、拍摄方式{profile.banned.length ? ` · 规避 ${profile.banned.length} 个禁忌词` : ''}</div></div>
+        </div>}
       </div>
     </div>
-    <div className="sticky bottom-0 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 border border-line bg-white px-4 py-3"><div className="text-[12px] text-muted">已自动保存 · 可刷新后继续编辑 · 发布前请核查事实与来源</div><div className="flex flex-wrap items-center gap-2">{hasFinal ? <>{changedAfterFinal && <button className="btn-secondary" onClick={finalize} disabled={loading || hasError}>更新最终版本</button>}<button className="btn-secondary" onClick={unfinalize}>恢复为草稿</button></> : <button className="btn-secondary" onClick={finalize} disabled={loading || hasError}>标记为最终版本</button>}<button className="btn-secondary" onClick={generate} disabled={loading}>重新生成</button><button className="btn-primary" onClick={exportDraft} disabled={loading || hasError}>导出完整拍摄稿</button></div></div>
-    {toast && <div role="status" className="fixed bottom-6 left-1/2 z-30 -translate-x-1/2 rounded-md border border-line bg-white px-4 py-2 text-[13px]">{toast}</div>}
+
+    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white shadow-[0_-1px_0_rgba(15,23,42,0.04)]"><div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-end gap-2 px-4 py-2.5"><div className="flex flex-wrap items-center gap-2">{hasFinal ? <>{changedAfterFinal && <button className="btn-secondary" onClick={finalize} disabled={loading || hasError}>更新最终版本</button>}<button className="btn-secondary" onClick={unfinalize}>恢复为草稿</button></> : <button className="btn-secondary" onClick={finalize} disabled={loading || hasError}>标记为最终版本</button>}<button className="btn-secondary" onClick={generate} disabled={loading}>重新生成</button><button className="btn-primary" onClick={exportDraft} disabled={loading || hasError}>导出完整拍摄稿</button></div></div></div>
+
+    {previewOpen && <>
+      <div className="fixed inset-0 z-20 bg-black/20 lg:hidden" onClick={() => setPreviewOpen(false)} aria-hidden="true" />
+      <aside role="dialog" aria-modal="true" aria-label="实时预览" className="fixed bottom-0 right-0 top-[53px] z-30 flex w-[92vw] flex-col border-l border-line bg-white shadow-2xl lg:w-[50vw] lg:min-w-[520px] lg:max-w-[780px]">
+        <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <div><h2 className="section-heading">实时预览</h2><p className="mt-0.5 text-[11px] text-muted">标题、正文与分镜同步更新</p></div>
+          <button type="button" className="text-[20px] leading-none text-muted hover:text-ink" onClick={() => setPreviewOpen(false)} aria-label="关闭实时预览">×</button>
+        </div>
+        <div className="min-w-0 flex-1 overflow-y-auto p-4">
+          <fieldset disabled={loading} className="mb-5 space-y-2"><legend className="mb-2 text-[12px] font-medium">标题版本 <span className="font-normal text-muted">（可编辑，≤30 字）</span></legend>{draft.titles.map((title, index) => <div key={index} className={`flex items-center gap-2 rounded border p-2 text-[12px] ${draft.selectedTitle === index ? 'border-brand bg-blue-50' : 'border-line'}`}><input type="radio" aria-label={`选择标题 ${index + 1}`} name="draft-title" className="shrink-0 accent-brand" checked={draft.selectedTitle === index} onChange={() => updateDraft({ ...draft, selectedTitle: index })} /><input aria-label={`标题版本 ${index + 1}`} className="min-w-0 flex-1 bg-transparent outline-none" value={title} onChange={(event) => updateTitle(index, event.target.value)} /><span className={`num shrink-0 text-[10px] ${Array.from(title).length > 30 ? 'text-red-600' : 'text-muted'}`}>{Array.from(title).length}/30</span></div>)}</fieldset>
+          <div className="border-t border-line pt-4">
+            <div className="mb-2 inline-block rounded bg-[#202732] px-3 py-2 text-[13px] font-medium text-white">{draft.coverText || '封面文案待填写'}</div>
+            <h2 className="mb-2 text-[18px] font-semibold leading-[1.5]">{draft.titles[draft.selectedTitle] || '标题待填写'}</h2>
+            <div className="mb-5 text-[11px] text-muted">目标时长：{draft.targetDuration || '待填写'}{draft.coverLayout ? ` · ${draft.coverLayout}` : ''}</div>
+            {template.fields.map((field) => {
+              const meta = metaOf(field.key);
+              const source = meta.sourceIndex !== undefined ? topic.sources[meta.sourceIndex] : undefined;
+              return <div key={field.key} className="mb-5">
+                <div className="mb-1 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+                  <span>{field.label}</span>
+                  <span className={`rounded border px-1 text-[10px] ${meta.kind === 'fact' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>{meta.kind === 'fact' ? '已知事实' : '建议 / 判断'}</span>
+                  {source && <span className="min-w-0 truncate text-[10px]">来源：{source.title}</span>}
+                </div>
+                {field.type === 'list' ? <ul className="list-disc space-y-1 pl-5 text-[13px] leading-[1.6]">{(draft.blocks[field.key] ?? '').split('\n').filter(Boolean).map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="whitespace-pre-wrap text-[13px] leading-[1.6]">{draft.blocks[field.key] || '（待填写）'}</p>}
+              </div>;
+            })}
+            <div className="border-t border-line pt-4">
+              <div className="mb-2 text-[12px] font-medium">分镜预览</div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[380px] border-collapse text-[11px]">
+                  <thead><tr className="border-b border-line text-left text-[10px] text-muted"><th className="py-1.5 pr-2 font-medium">时间</th><th className="py-1.5 pr-2 font-medium">台词</th><th className="py-1.5 pr-2 font-medium">画面</th><th className="py-1.5 pr-2 font-medium">字幕</th>{(draft.shotColumns ?? []).map((column) => <th key={column.id} className="py-1.5 font-medium">{column.label}</th>)}</tr></thead>
+                  <tbody>{(draft.shots ?? []).map((shot) => <tr key={shot.id} className="border-b border-line align-top last:border-0"><td className="num whitespace-nowrap py-1.5 pr-2 text-brand">{shot.time}</td><td className="py-1.5 pr-2 leading-5 text-ink">{shot.line}</td><td className="py-1.5 pr-2 leading-5 text-muted">{shot.visual}</td><td className="py-1.5 pr-2 leading-5 text-muted">{shot.caption}</td>{(draft.shotColumns ?? []).map((column) => <td key={column.id} className="py-1.5 leading-5 text-muted">{shot.extras?.[column.id] || '—'}</td>)}</tr>)}</tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </>}
+
+    {toast && <div role="status" title="点击关闭" onClick={() => setToast('')} className="fixed bottom-6 left-1/2 z-30 -translate-x-1/2 cursor-pointer rounded-md border border-line bg-white px-4 py-2 text-[13px] shadow-md">{toast}</div>}
   </section>;
 }

@@ -24,7 +24,12 @@ export function draftToMarkdown(draft: Draft, template: Template, options: Draft
       : value;
     return [`## ${field.label}`, annotation, body].filter(Boolean).join('\n\n');
   }).filter(Boolean);
-  const shots = (draft.shots ?? []).map((shot) => `### ${shot.time}\n\n- 画面：${shot.visual}\n- 台词：${shot.line}\n- 字幕 / 动效：${shot.caption}`).join('\n\n');
+  const shots = (draft.shots ?? []).map((shot) => {
+    const extra = (draft.shotColumns ?? [])
+      .map((column) => `- ${column.label}：${shot.extras?.[column.id] ?? ''}`)
+      .join('\n');
+    return `### ${shot.time}\n\n- 画面：${shot.visual}\n- 台词：${shot.line}\n- 字幕 / 动效：${shot.caption}${extra ? `\n${extra}` : ''}`;
+  }).join('\n\n');
   const prepSection = prep
     ? `## 拍摄准备\n\n### 人员安排\n\n${prep.crew}\n\n### 物料清单\n\n${prep.materials}`
     : '';
@@ -33,7 +38,7 @@ export function draftToMarkdown(draft: Draft, template: Template, options: Draft
     : '';
   return [
     `# ${title}`,
-    `封面文案：${draft.coverText ?? '待填写'}\n\n目标时长：${draft.targetDuration ?? '待填写'}`,
+    `封面文案：${draft.coverText ?? '待填写'}\n\n封面构图：${draft.coverLayout ?? '待填写'}\n\n目标时长：${draft.targetDuration ?? '待填写'}`,
     ...sections,
     shots ? `## 分镜拍摄稿\n\n${shots}` : '',
     prepSection,

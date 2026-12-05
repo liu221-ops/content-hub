@@ -36,6 +36,20 @@ export type Profile = {
   audience: string;
   tone: string;
   banned: string[];
+  /** 主发平台与分发优先级 */
+  platforms: string[];
+  /** 默认成片时长偏好，如 60–90 秒 */
+  defaultDuration: string;
+  /** 口播语速偏好 */
+  speakingRate: string;
+  /** 选题口味：偏新颖 / 均衡 / 偏稳妥 */
+  taste: string;
+  /** 对标账号，逗号分隔 */
+  benchmarks: string;
+  /** 更新节奏，如 每周 3 条 */
+  cadence: string;
+  /** 常用结尾动作 / 口头禅 */
+  cta: string;
   /** 可支配的拍摄/剪辑资源，参与推荐理由 */
   resources: string;
   /** 单条内容最长可接受工时（分钟），0 表示不限制 */
@@ -92,6 +106,8 @@ export type ScriptProject = {
   prep?: { crew: string; materials: string };
   status: ScriptStatus;
   scheduledDate?: string;
+  /** 每周固定出现的示例计划：1 = 周一 … 7 = 周日 */
+  recurringWeekday?: number;
   /** 发布后回填的点赞数；undefined 表示未回填，0 表示回填为 0 */
   likes?: number;
   createdAt: string;
@@ -126,6 +142,13 @@ export type AccountProfile = {
   platforms: string[];
 };
 
+/** 画布上用户自建的连线 */
+export type CanvasEdge = {
+  id: string;
+  from: string;
+  to: string;
+};
+
 export type AppState = {
   account: AccountProfile;
   profile: Profile;
@@ -136,6 +159,12 @@ export type AppState = {
   decisions: Decision[];
   projects: ScriptProject[];
   activeProjectId: string | null;
+  /** 每周计划备注，key = 周一日期（YYYY-MM-DD） */
+  weekPlans: Record<string, string>;
+  /** 创作中台画布节点位置，key = 节点 id */
+  canvasPositions: Record<string, { x: number; y: number }>;
+  /** 创作中台画布自定义连线 */
+  canvasEdges: CanvasEdge[];
 };
 
 export type WorkCard = Work & {

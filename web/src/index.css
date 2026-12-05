@@ -13,11 +13,50 @@ body,
   --brand-soft: 125 160 255;
 }
 
+html {
+  /* 始终预留纵向滚动条位置，避免长短页面切换时导航横向跳动 */
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
 body {
   @apply bg-[#10141b] text-ink font-sans;
   font-size: 14px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+}
+
+/* 细滚动条：长页面不抢视觉重心 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 152, 166, 0.42) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(140, 152, 166, 0.32);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(140, 152, 166, 0.55);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 紧凑密度：统一收紧面板内边距 */
+html[data-density='compact'] .section-panel {
+  padding: 12px;
+}
+
+/* 减弱动效：关闭过渡与动画 */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  transition-duration: 0.001ms !important;
+  animation-duration: 0.001ms !important;
 }
 
 [data-theme='dark'] body {
@@ -43,6 +82,11 @@ body {
 [data-theme='dark'] .border-amber-200 { border-color: rgba(245, 158, 11, 0.35); }
 [data-theme='dark'] .text-ink { color: #e8edf4; }
 [data-theme='dark'] .text-muted { color: #8e9aab; }
+/* 日历里的周更计划卡：浅色底在深色模式下改成半透明深色，避免浅字叠浅底 */
+[data-theme='dark'] .plan-card {
+  background-color: rgba(255, 255, 255, 0.05);
+  border-color: #3a465a;
+}
 [data-theme='dark'] .text-blue-700 { color: #a9c0ff; }
 [data-theme='dark'] .text-emerald-700 { color: #86e0bd; }
 [data-theme='dark'] .text-amber-700 { color: #f5cf8a; }

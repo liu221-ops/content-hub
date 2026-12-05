@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Template, TemplateId } from '../types';
 import type { Material, TopicCluster, WorkCard } from '../data/entities';
@@ -263,16 +263,6 @@ export function Works({ tab, onTabChange, focus, cards, materials, clusters, tem
     setOpenId(focus.workId);
   }, [focus]);
 
-  const stats = useMemo(() => {
-    const total = cards.length;
-    return {
-      total,
-      sponsored: cards.filter((w) => w.sponsored !== 'no').length,
-      zeroShot: cards.filter((w) => w.zeroShot).length,
-      reusable: cards.filter((w) => w.transferability >= 4).length,
-    };
-  }, [cards]);
-
   const list = useMemo(() => {
     let sorted = [...cards].sort((a, b) => b.transferability - a.transferability);
     if (filter === 'zero') sorted = sorted.filter((w) => w.zeroShot);
@@ -299,84 +289,74 @@ export function Works({ tab, onTabChange, focus, cards, materials, clusters, tem
     if (editing !== 'new' && editing?.id === card.id) setEditing(null);
   }
 
-  const sponsoredRate = stats.total ? Math.round((stats.sponsored / stats.total) * 100) : 0;
-
   return (
     <section>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1">
-          <button
-            className={`rounded-md border px-3 py-1.5 text-[12px] ${tab === 'cards' ? 'border-brand bg-blue-50 font-medium text-brand' : 'border-line bg-white text-muted hover:text-ink'}`}
-            onClick={() => onTabChange('cards')}
-          >
-            作品卡 {cards.length}
-          </button>
-          <button
-            className={`rounded-md border px-3 py-1.5 text-[12px] ${tab === 'materials' ? 'border-brand bg-blue-50 font-medium text-brand' : 'border-line bg-white text-muted hover:text-ink'}`}
-            onClick={() => onTabChange('materials')}
-          >
-            素材库 {materials.length}
-          </button>
-          <button
-            className={`rounded-md border px-3 py-1.5 text-[12px] ${tab === 'topics' ? 'border-brand bg-blue-50 font-medium text-brand' : 'border-line bg-white text-muted hover:text-ink'}`}
-            onClick={() => onTabChange('topics')}
-          >
-            话题 {clusters.length}
-          </button>
-        </div>
-        {tab === 'cards' && !editing && <button className="btn-primary" onClick={() => setEditing('new')}>+ 新建作品卡</button>}
-      </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[200px_minmax(0,1fr)]">
+        <nav aria-label="内容资产分区" className="flex gap-1 overflow-x-auto lg:sticky lg:top-[72px] lg:flex-col">
+          {([
+            { key: 'cards', label: '作品卡', count: cards.length, desc: '结构拆解与复用' },
+            { key: 'materials', label: '素材库', count: materials.length, desc: '原始链接与指标' },
+            { key: 'topics', label: '话题', count: clusters.length, desc: '同一件事的素材组' },
+          ] as const).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => onTabChange(item.key)}
+              aria-current={tab === item.key ? 'page' : undefined}
+              className={`shrink-0 rounded-md border px-3 py-2 text-left transition ${tab === item.key ? 'border-line bg-white shadow-sm' : 'border-transparent text-muted hover:bg-white/60'}`}
+            >
+              <div className={`flex items-center gap-1.5 text-[12.5px] ${tab === item.key ? 'font-medium text-ink' : ''}`}>
+                {item.label}
+                <span className="num text-[11px] font-normal text-muted">{item.count}</span>
+              </div>
+              <div className="mt-0.5 hidden text-[10px] text-muted lg:block">{item.desc}</div>
+            </button>
+          ))}
+        </nav>
 
+        <div className="min-w-0">
       {tab === 'topics' ? (
         <Topics clusters={clusters} materials={materials} onChange={onClustersChange} />
       ) : tab === 'materials' ? (
         <Materials materials={materials} onChange={onMaterialsChange} />
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <div className="flex flex-wrap items-baseline gap-3">
-                <h1 className="text-[20px] font-semibold tracking-tight">作品卡库</h1>
-                <span className="text-[12px] text-muted">{stats.total} 条 · {cards.filter((card) => !card.demo).length} 条真实拆解 · {cards.filter((card) => card.demo).length} 条演示样本</span>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {filters.map((f) => (
+                  <button
+                    key={f.key}
+                    onClick={() => setFilter(f.key)}
+                    className={`rounded-md border px-2.5 py-1 text-[12px] ${filter === f.key ? 'border-brand bg-blue-50 text-brand' : 'border-line bg-white text-muted hover:text-ink'}`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
               </div>
-              <p className="mt-1 text-[13px] text-muted">
-                商单 {stats.sponsored} 条（{sponsoredRate}%）· 零拍摄可复用 {stats.zeroShot} 条 · 可迁移 ≥4 的 {stats.reusable} 条
-              </p>
+              {!editing && <button className="btn-primary" onClick={() => setEditing('new')}>+ 新建作品卡</button>}
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {filters.map((f) => (
-                <button
-                  key={f.key}
-                  onClick={() => setFilter(f.key)}
-                  className={`rounded-md border px-2.5 py-1 text-[12px] ${filter === f.key ? 'border-brand bg-blue-50 text-brand' : 'border-line bg-white text-muted hover:text-ink'}`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mb-3 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] text-muted">二级检索</span>
-            {['全部', ...motifs].map((motif) => (
-              <button
-                key={motif}
-                type="button"
-                onClick={() => setCategory(motif)}
-                aria-pressed={category === motif}
-                className={`rounded-full border px-2.5 py-1 text-[12px] transition ${category === motif ? 'border-brand bg-blue-50 font-medium text-brand' : 'border-line bg-white text-muted hover:text-ink'}`}
-              >
-                {motif}
-              </button>
-            ))}
           </div>
 
           <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white p-2">
-            <div className="relative min-w-[220px] flex-1 sm:max-w-[380px]">
+            <div className="relative min-w-[160px] flex-1 sm:max-w-[280px]">
               <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-muted" aria-hidden="true">⌕</span>
               <input className="input h-9 w-full pl-8" placeholder="搜索标题 / 账号 / 钩子 / 摘要" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="作品卡关键词检索" />
             </div>
-            <span className="text-[11px] text-muted">命中 {list.length} 条</span>
+            <span className="shrink-0 text-[11px] text-muted">命中 {list.length} 条</span>
+            <div className="flex flex-wrap items-center gap-1">
+              {['全部', ...motifs].map((motif) => (
+                <button
+                  key={motif}
+                  type="button"
+                  onClick={() => setCategory(motif)}
+                  aria-pressed={category === motif}
+                  className={`rounded-full border px-2 py-0.5 text-[11px] transition ${category === motif ? 'border-brand bg-blue-50 font-medium text-brand' : 'border-line bg-white text-muted hover:text-ink'}`}
+                >
+                  {motif}
+                </button>
+              ))}
+            </div>
             {(category !== '全部' || query.trim()) && <button type="button" className="text-[11px] text-brand hover:underline" onClick={() => { setQuery(''); setCategory('全部'); }}>清除筛选</button>}
           </div>
 
@@ -390,89 +370,60 @@ export function Works({ tab, onTabChange, focus, cards, materials, clusters, tem
             />
           )}
 
-          <div className="overflow-hidden rounded-md border border-line bg-white">
-            <table className="w-full border-collapse text-[12px]">
-              <thead>
-                <tr className="border-b border-line bg-[#fafafa] text-left text-muted">
-                  <th className="px-3 py-2 font-medium">账号</th>
-                  <th className="px-3 py-2 font-medium">标题</th>
-                  <th className="px-3 py-2 font-medium">时长</th>
-                  <th className="px-3 py-2 font-medium">切镜/分</th>
-                  <th className="px-3 py-2 font-medium">钩子</th>
-                  <th className="px-3 py-2 font-medium">母题 · 层级</th>
-                  <th className="px-3 py-2 font-medium">商单</th>
-                  <th className="px-3 py-2 text-right font-medium">可迁移</th>
-                  <th className="px-3 py-2 text-right font-medium">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((w) => (
-                  <Fragment key={w.id}>
-                    <tr
-                      onClick={() => setOpenId(openId === w.id ? null : w.id)}
-                      className="cursor-pointer border-b border-line last:border-0 hover:bg-[#fcfcfc]"
-                    >
-                      <td className="whitespace-nowrap px-3 py-2 font-medium">{w.account}</td>
-                      <td className="px-3 py-2">
-                        <a href={w.url} target="_blank" rel="noreferrer" className="text-ink hover:text-brand hover:underline" onClick={(event) => event.stopPropagation()}>{w.title} <span className="text-muted">↗</span></a>
-                        {w.demo && <span className="ml-1.5 rounded border border-line px-1 py-0.5 text-[10px] text-muted">演示</span>}
-                        {w.zeroShot && <span className="ml-1.5 rounded border border-emerald-300 bg-emerald-50 px-1 py-0.5 text-[10px] text-emerald-700">零拍摄</span>}
-                      </td>
-                      <td className="num whitespace-nowrap px-3 py-2 text-muted">{w.durationS}s</td>
-                      <td className="num whitespace-nowrap px-3 py-2 text-muted">{w.cutsPerMin}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-muted">{w.hookType}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-muted">{w.motif} · {w.layer}</td>
-                      <td className="whitespace-nowrap px-3 py-2"><SponsoredTag work={w} /></td>
-                      <td className={`num px-3 py-2 text-right font-semibold ${w.transferability >= 4 ? 'text-emerald-700' : w.transferability <= 2 ? 'text-muted' : 'text-ink'}`}>{w.transferability}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-right">
-                        <button
-                          className="text-brand hover:underline"
-                          onClick={(event) => { event.stopPropagation(); setEditing(w); }}
-                        >
-                          编辑
-                        </button>
-                        <button
-                          className="ml-3 text-muted hover:text-red-600"
-                          onClick={(event) => { event.stopPropagation(); removeCard(w); }}
-                        >
-                          删除
-                        </button>
-                      </td>
-                    </tr>
-                    {openId === w.id && (
-                      <tr key={`${w.id}-detail`} className="border-b border-line bg-[#fafafa] last:border-0">
-                        <td colSpan={9} className="px-3 py-3">
-                          <div className="flex flex-wrap gap-x-6 gap-y-1 text-[12px]">
-                            <span><span className="text-muted">结论 · </span>{w.summary || '—'}</span>
-                            <span><span className="text-muted">对应模板 · </span>{templateName(w.templateId, templates)}</span>
-                            <span><span className="text-muted">节奏 · </span>{w.pacing}（中位镜头 {w.medianShotS}s）</span>
-                            {w.evidence && <span><span className="text-muted">证据 · </span>{w.evidence}</span>}
-                            {w.notes && <span><span className="text-muted">备注 · </span>{w.notes}</span>}
-                            <a className="text-brand hover:underline" href={w.url} target="_blank" rel="noreferrer">{w.demo ? '在抖音搜索相关视频 ↗' : '打开原片 ↗'}</a>
-                            {w.templateId && <button className="font-medium text-brand hover:underline" onClick={() => onAdopt(w, w.templateId!)}>用这个结构写稿 →</button>}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                ))}
-                {list.length === 0 && (
-                  <tr>
-                    <td colSpan={9} className="px-3 py-10 text-center text-muted">没有符合条件的作品卡，换个筛选或新建一张。</td>
-                  </tr>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {list.map((w) => (
+              <article key={w.id} className={`rounded-[12px] border bg-white p-4 transition ${openId === w.id ? 'border-brand/40 shadow-sm' : 'border-line hover:border-brand/30'}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <a href={w.url} target="_blank" rel="noreferrer" className="line-clamp-2 text-[13px] font-medium leading-5 text-ink hover:text-brand">{w.title} <span className="text-muted">↗</span></a>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted">
+                      <span>{w.account}</span>
+                      <span>·</span>
+                      <span className="num">{w.durationS}s</span>
+                      <span>·</span>
+                      <span className="num">{w.cutsPerMin} 切镜/分</span>
+                      <span>·</span>
+                      <span>{w.hookType}</span>
+                    </div>
+                  </div>
+                  <span className={`num shrink-0 rounded-md px-2 py-1 text-[13px] font-semibold ${w.transferability >= 4 ? 'bg-emerald-50 text-emerald-700' : 'bg-[#f2f4f7] text-muted'}`} title="可迁移性">{w.transferability}</span>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+                  <span>{w.motif} · {w.layer}</span>
+                  <SponsoredTag work={w} />
+                  {w.demo && <span className="rounded border border-line px-1 py-0.5 text-[10px]">演示</span>}
+                  {w.zeroShot && <span className="rounded border border-emerald-300 bg-emerald-50 px-1 py-0.5 text-[10px] text-emerald-700">零拍摄</span>}
+                </div>
+                <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2 text-[11px]">
+                  <button className="text-brand hover:underline" onClick={() => setOpenId(openId === w.id ? null : w.id)} aria-expanded={openId === w.id}>
+                    {openId === w.id ? '收起拆解' : '查看拆解'}
+                  </button>
+                  <div className="flex gap-3">
+                    <button className="text-brand hover:underline" onClick={() => setEditing(w)}>编辑</button>
+                    <button className="text-muted hover:text-red-600" onClick={() => removeCard(w)}>删除</button>
+                  </div>
+                </div>
+                {openId === w.id && (
+                  <div className="mt-2.5 space-y-1.5 rounded-md bg-[#fafafa] p-3 text-[12px] leading-5">
+                    <div><span className="text-muted">结论 · </span>{w.summary || '—'}</div>
+                    <div><span className="text-muted">对应模板 · </span>{templateName(w.templateId, templates)}</div>
+                    <div><span className="text-muted">节奏 · </span>{w.pacing}（中位镜头 {w.medianShotS}s）</div>
+                    {w.evidence && <div><span className="text-muted">证据 · </span>{w.evidence}</div>}
+                    {w.notes && <div><span className="text-muted">备注 · </span>{w.notes}</div>}
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      <a className="text-brand hover:underline" href={w.url} target="_blank" rel="noreferrer">{w.demo ? '在抖音搜索相关视频 ↗' : '打开原片 ↗'}</a>
+                      {w.templateId && <button className="font-medium text-brand hover:underline" onClick={() => onAdopt(w, w.templateId!)}>用这个结构写稿 →</button>}
+                    </div>
+                  </div>
                 )}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-muted">
-            <span>切镜与中位镜头由 ffmpeg 计算，指标来自解析接口</span>
-            <span>钩子、母题、可迁移性为人工看片判定</span>
-            <span>商单按品牌露出/角标/话题判定，存疑的不进模板命中率统计</span>
-            <span>新增与编辑写入本地 server/data.json（浏览器自动备份）</span>
+              </article>
+            ))}
+            {list.length === 0 && <div className="rounded-[12px] border border-dashed border-line bg-white px-6 py-10 text-center text-[12px] text-muted col-span-full">没有符合条件的作品卡，换个筛选或新建一张。</div>}
           </div>
         </>
       )}
+        </div>
+      </div>
     </section>
   );
 }

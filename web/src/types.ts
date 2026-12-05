@@ -34,6 +34,9 @@ export type Topic = {
 
 export type FieldType = 'text' | 'textarea' | 'list';
 
+/** 案主要求的四类内容骨架；一个执行结构可同时服务多个骨架 */
+export type ContentSkeleton = '快讯速评' | '深度拆解' | '工具实测' | '观点对垒';
+
 export type TemplateField = {
   key: string;
   label: string;
@@ -51,6 +54,8 @@ export type Template = {
   desc: string;
   /** 适用于哪些平台形态 */
   platforms: string[];
+  /** 对应的内容骨架，缺省表示未归类 */
+  skeletons?: ContentSkeleton[];
   fields: TemplateField[];
 };
 
@@ -60,6 +65,14 @@ export type ShootingShot = {
   visual: string;
   line: string;
   caption: string;
+  /** 用户自定义列的内容，key = 自定义列 id */
+  extras?: Record<string, string>;
+};
+
+/** 用户为分镜表追加的自定义列 */
+export type ShotColumn = {
+  id: string;
+  label: string;
 };
 
 export type Draft = {
@@ -71,8 +84,12 @@ export type Draft = {
   /** key = TemplateField.key */
   blocks: Record<string, string>;
   coverText?: string;
+  /** 封面构图说明：主体、文字位置、截图/字幕摆放 */
+  coverLayout?: string;
   targetDuration?: string;
   shots?: ShootingShot[];
+  /** 用户追加的分镜表自定义列 */
+  shotColumns?: ShotColumn[];
 };
 
 export type SkipReason = '撞题' | '不够热' | '做不动' | '不感兴趣';

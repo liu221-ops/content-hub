@@ -8,6 +8,7 @@ export function TemplatePicker({ templates, topic, selected, onSelect, onClose, 
         {templates.map((template) => <button key={template.id} onClick={() => onSelect(template.id)} className={`w-full rounded-md border p-3 text-left ${selected === template.id ? 'border-brand bg-blue-50' : 'border-line hover:border-gray-300'}`} aria-pressed={selected === template.id}>
           <span className="flex items-center justify-between gap-2"><span className="font-medium text-ink">{template.name}</span><span className="text-[11px] text-muted">{template.platforms.join(' / ')}</span></span>
           <span className="mt-0.5 block text-[12px] text-muted">{template.desc}</span>
+          {template.skeletons?.length ? <span className="mt-1.5 flex flex-wrap gap-1">{template.skeletons.map((skeleton) => <span key={skeleton} className="rounded border border-line bg-[#fafafa] px-1 py-0.5 text-[10px] text-muted">{skeleton}</span>)}</span> : null}
         </button>)}
       </div>
       <div className="mt-5 flex justify-end gap-2"><button className="btn-secondary" onClick={onClose}>取消</button><button className="btn-primary" onClick={onConfirm}>进入编辑器</button></div>
