@@ -7,6 +7,7 @@ export function draftSignature(draft: Draft): string {
     selectedTitle: draft.selectedTitle,
     blocks: draft.blocks,
     coverText: draft.coverText ?? '',
+    coverLayout: draft.coverLayout ?? '',
     targetDuration: draft.targetDuration ?? '',
     shots: (draft.shots ?? []).map((shot) => ({
       id: shot.id,
@@ -14,7 +15,9 @@ export function draftSignature(draft: Draft): string {
       visual: shot.visual,
       line: shot.line,
       caption: shot.caption,
+      extras: shot.extras ?? {},
     })),
+    shotColumns: draft.shotColumns ?? [],
   });
 }
 

@@ -487,20 +487,20 @@ export function Today({
                       <a className="absolute inset-0 z-10" href={work.url} target="_blank" rel="noreferrer" aria-label={work.demo ? `在抖音搜索${work.title}` : `打开抖音原片：${work.title}`} title={work.demo ? '演示样本，打开抖音搜索' : '打开抖音原片'} />
                       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2.5">
                         <span className="min-w-0 truncate rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white/90 backdrop-blur">抖音 · {work.demo ? '演示样本' : '原片'} · {work.motif}</span>
-                        <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink shadow-sm">
+                        <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#ffffff] px-1.5 py-0.5 text-[10px] font-semibold text-[#111] shadow-sm ring-1 ring-black/10">
                           <HeatFlames heat={meta.heat} />
-                          <span className="num">{meta.heat}</span>
+                          <span className="num font-bold">{meta.heat}</span>
                         </span>
                       </div>
                       <span className="pointer-events-none absolute bottom-2 right-2 z-20 whitespace-nowrap rounded bg-black/65 px-1.5 py-0.5 text-[10px] text-white transition-opacity group-hover:opacity-0">{work.durationS}s</span>
                       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent p-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                        <button type="button" className="pointer-events-auto rounded bg-white/90 px-2 py-1 text-[10px] font-medium text-ink hover:bg-white" onMouseEnter={(event) => scheduleBreakdownOpen(work, event.currentTarget)} onMouseLeave={() => { cancelBreakdownOpen(); scheduleBreakdownClose(); }} onFocus={(event) => openBreakdown(work, event.currentTarget)} onBlur={scheduleBreakdownClose} onClick={(event) => openBreakdown(work, event.currentTarget)}>看拆解</button>
+                        <button type="button" className="pointer-events-auto rounded bg-white/90 px-2 py-1 text-[10px] font-medium text-[#111] hover:bg-[#f2f4f7]" onMouseEnter={(event) => scheduleBreakdownOpen(work, event.currentTarget)} onMouseLeave={() => { cancelBreakdownOpen(); scheduleBreakdownClose(); }} onFocus={(event) => openBreakdown(work, event.currentTarget)} onBlur={scheduleBreakdownClose} onClick={(event) => openBreakdown(work, event.currentTarget)}>看拆解</button>
                         <button type="button" className="pointer-events-auto rounded bg-brand px-2 py-1 text-[10px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40" disabled={!work.templateId} title={!work.templateId ? '该作品结构暂不建议复用' : undefined} onClick={() => pickWork(work)}>用这个结构</button>
                       </div>
                     </div>
                     <div className="p-2.5">
                       <a href={work.url} target="_blank" rel="noreferrer" className={`line-clamp-2 font-medium leading-5 ${light ? 'text-ink hover:text-brand' : 'text-white hover:text-brand-soft'}`} style={{ fontSize: `${Math.round(12 * cardScale)}px` }}>{work.title}</a>
-                      <div className={`mt-1 flex flex-wrap items-center gap-x-1 text-[10px] ${light ? 'text-muted' : 'text-white/45'}`}><span>{work.account}</span><span>·</span><span>{work.followers} 粉丝</span><span>·</span><span>{metricText(meta.publishedAt)}</span>{!meta.likes?.trim() && <span className={`rounded border px-1 text-[9px] ${light ? 'border-amber-300/60 text-amber-700' : 'border-amber-300/40 text-amber-200'}`}>指标待回填</span>}</div>
+                      <div className={`mt-1 flex flex-wrap items-center gap-x-1 text-[10px] ${light ? 'text-muted' : 'text-white/45'}`}><span>{work.account}</span><span>·</span><span>{work.followers} 粉丝</span><span>·</span><span>赞 {metricText(meta.likes)}</span><span>·</span><span>{metricText(meta.publishedAt)}</span>{!meta.likes?.trim() && <span className={`rounded border px-1 text-[9px] ${light ? 'border-amber-300/60 text-amber-700' : 'border-amber-300/40 text-amber-200'}`}>指标待回填</span>}</div>
                     </div>
                   </article>;
                 })}
@@ -526,11 +526,12 @@ export function Today({
                     {visibleWorks.map((work) => {
                       const meta = workShowcase[work.id] ?? { likes: '—', comments: '—', publishedAt: '—', heat: 60, coverText: work.motif, color: '#354052' };
                       return <tr key={work.id} className={`border-b last:border-0 ${rowClass}`}>
-                        <td className={`px-3 py-2 font-medium ${light ? 'text-brand' : 'text-brand-soft'}`}>
+                        <td className={`px-3 py-2 font-medium ${light ? 'text-ink' : 'text-white'}`}>
                           <span className="flex items-center gap-1.5">
                             <HeatFlames heat={meta.heat} />
-                            <span className="num">{meta.heat}</span>
+                            <span className="num font-semibold">{meta.heat}</span>
                           </span>
+                          <span className={`mt-0.5 block pl-0.5 text-[10px] ${cellMutedClass}`}>赞 {metricText(meta.likes)}</span>
                         </td>
                         <td className="whitespace-nowrap px-3 py-2"><span className={cellStrongClass}>{work.account}</span><span className={`ml-1.5 text-[10px] ${faintClass}`}>{work.followers}</span></td>
                         <td className={`px-3 py-2 ${cellTitleClass}`}><a href={work.url} target="_blank" rel="noreferrer" className={`${light ? 'hover:text-brand' : 'hover:text-brand-soft'} hover:underline`} onClick={(event) => event.stopPropagation()}>{work.title} <span className={faintClass}>↗</span></a>{work.demo && <span className={`ml-1.5 rounded border px-1 py-0.5 text-[10px] ${light ? 'border-line text-muted' : 'border-white/15 text-[#8e9aab]'}`}>演示</span>}{work.zeroShot && <span className={`ml-1.5 rounded border px-1 py-0.5 text-[10px] ${light ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-emerald-300/20 bg-emerald-300/10 text-[#91d9b6]'}`}>零拍摄</span>}{!meta.likes?.trim() && <span className={`ml-1.5 rounded border px-1 py-0.5 text-[10px] ${light ? 'border-amber-200 text-amber-700' : 'border-amber-300/30 text-amber-200'}`}>指标待回填</span>}</td>
@@ -581,7 +582,8 @@ export function Today({
                     <span className={`text-[12px] font-medium ${light ? 'text-ink' : 'text-white'}`}>#{word.word}</span>
                     <span className={`rounded border px-1.5 py-0.5 text-[10px] ${light ? 'border-line text-brand' : 'border-white/15 text-brand-soft'}`}>{word.sourceType}</span>
                   </div>
-                  <div className={`mt-0.5 ${faintClass}`}>{word.platform} · 观察于 {word.observedAt}{word.rank ? ` · 第 ${word.rank} 位` : ''}{word.heat ? ` · ${word.heat}` : ''}</div>
+                  <div className={`mt-0.5 ${faintClass}`}>{word.platform} · 观察于 {word.observedAt}{word.rank ? ` · 第 ${word.rank} 位` : ''}</div>
+                  {word.heat && <div className={`mt-0.5 text-[11px] ${light ? 'text-ink' : 'text-white'}`}>热度 <b className="num font-semibold">{word.heat}</b></div>}
                   <p className={`mt-1 line-clamp-3 ${light ? 'text-ink' : 'text-[#cfd7e2]'}`}>依据：{word.basis}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                     <a className={linkClass} href={word.url} target="_blank" rel="noreferrer">出处 ↗</a>
@@ -632,14 +634,18 @@ export function Today({
 
     {submittedIntent && <div className={`mt-8 rounded-[18px] border p-4 sm:p-5 ${light ? 'border-line bg-white' : 'border-[#39475b] bg-[#19212d]'}`}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2"><div><div className={`text-[12px] ${light ? 'text-brand' : 'text-brand-soft'}`}>辅助路径 · {contentFormat} · 本地规则模拟</div><h2 className={`mt-1 text-[18px] font-semibold ${light ? 'text-ink' : ''}`}>给你 3 个可继续打磨的切口</h2><p className={`mt-1 text-[12px] ${light ? 'text-muted' : 'text-[#95a0af]'}`}>输入：{submittedIntent}</p></div></div>
-      <div className="space-y-2.5">{ideaCandidates.map((candidate) => <CandidateCard key={candidate.clusterId} candidate={candidate} onAdopt={() => pick(candidate)} onSkip={(reason) => onDecision(candidate, 'skip', reason)} onOff={(reason) => onDecision(candidate, 'off', reason)} />)}</div>
+      <div className="grid gap-2.5 md:grid-cols-2">{ideaCandidates.map((candidate) => <CandidateCard key={candidate.clusterId} candidate={candidate} light={light} onAdopt={() => pick(candidate)} onSkip={(reason) => onDecision(candidate, 'skip', reason)} onOff={(reason) => onDecision(candidate, 'off', reason)} />)}</div>
       {ideaCandidates.length === 0 && <p className={`py-4 text-center text-[12px] ${light ? 'text-muted' : 'text-[#9ca9b8]'}`}>这些切口都已处理。改一下描述，再生成新的方向。</p>}
       {noIdeaSource && <div className={`mt-4 rounded-[12px] border px-4 py-3 text-[12px] ${light ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-[#5b4a2c] bg-[#2a2419] text-[#d8bd8d]'}`}>这些切口还没有匹配到素材库里的真实参考，请补充来源后再核查。</div>}
     </div>}
 
     <details className={`mt-8 rounded-[14px] border p-4 ${light ? 'border-line bg-white' : 'border-white/10 bg-[#151b24]'}`}>
       <summary className={`cursor-pointer text-[13px] ${light ? 'text-ink' : 'text-[#aeb9c7]'}`}>查看按素材评分的候选与处理记录 <span className={faintClass}>（{candidates.length} 条候选）</span></summary>
-      <div className="mt-4 space-y-2.5">{candidates.map((candidate) => <CandidateCard key={candidate.clusterId} candidate={candidate} onAdopt={() => pick(candidate)} onSkip={(reason) => onDecision(candidate, 'skip', reason)} onOff={(reason) => onDecision(candidate, 'off', reason)} />)}</div>
+      <p className={`mt-2 text-[11px] leading-5 ${faintClass}`}>候选来自素材库话题，按热度、时效、适配度打分；素材或话题变化时实时重算，不会每天自动新增。新候选只会在热词建话题或素材归类后出现。可用评分因子不足 2 条时显示「待评估」，不按 0 分计算。</p>
+      <div className="mt-3 grid gap-2.5 md:grid-cols-2">{candidates.map((candidate) => {
+        const decision = decisions.find((item) => item.clusterId === candidate.clusterId);
+        return <CandidateCard key={candidate.clusterId} candidate={candidate} light={light} decision={decision ? { id: decision.id, status: decision.status, reason: decision.reason } : undefined} onRestore={onRestore} onAdopt={() => pick(candidate)} onSkip={(reason) => onDecision(candidate, 'skip', reason)} onOff={(reason) => onDecision(candidate, 'off', reason)} />;
+      })}</div>
       {candidates.length === 0 && blockedCandidates.length === 0 && <div className={`rounded-[14px] border border-dashed p-6 text-center ${light ? 'border-line text-muted' : 'border-white/15 text-[#97a2b0]'}`}><p>{clusterCount === 0 ? '还没有可评估的话题分组。' : '现有话题都已处理。'}</p><button className={`mt-3 rounded-md border px-3 py-1.5 text-[12px] ${light ? 'border-line text-ink hover:bg-gray-50' : 'border-white/20 text-white'}`} onClick={onGoTopics}>去建话题 →</button></div>}
       {blockedCandidates.length > 0 && <div className={`mt-4 text-[12px] ${light ? 'text-amber-700' : 'text-[#d8bd8d]'}`}>另有 {blockedCandidates.length} 条被账号策略过滤，不参与排序。</div>}
       {decisions.length > 0 && <ul className={`mt-4 space-y-2 border-t pt-3 ${dividerClass}`}>{decisions.map((decision) => <li key={decision.id} className={`flex flex-wrap items-center justify-between gap-2 text-[12px] ${light ? 'text-muted' : 'text-[#9da9b7]'}`}><span><span className={`${statusTone[decision.status]} mr-1`}>{statusText[decision.status]}</span><span className={light ? 'text-ink' : 'text-[#cfd7e2]'}>{decision.title}</span><span className={`mx-1 ${light ? 'text-muted' : 'text-[#4f5c6d]'}`}>·</span>{decision.reason}</span><button className={linkClass} onClick={() => onRestore(decision.id)}>撤销</button></li>)}</ul>}
@@ -661,7 +667,16 @@ export function Today({
           </div>
           <button className={`shrink-0 text-[13px] ${light ? 'text-muted hover:text-ink' : 'text-[#8998a9] hover:text-white'}`} onClick={() => setBreakdown(null)} aria-label="关闭拆解">×</button>
         </div>
-        <p className={`mt-2 line-clamp-3 text-[12px] leading-5 ${light ? 'text-ink' : 'text-[#c3ccd8]'}`}>{breakdownWork.summary}</p>
+        <p className={`mt-2 line-clamp-3 text-[12px] leading-5 ${light ? 'text-ink' : 'text-[#c3ccd8]'}`}><span className={`font-medium ${light ? 'text-muted' : 'text-[#8998a9]'}`}>入选依据 · </span>{breakdownWork.summary}</p>
+        <div className={`mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] ${faintClass}`}>
+          <span>数据观察 {TODAY}</span>
+          <span>·</span>
+          <span>赞 {metricText(workShowcase[breakdownWork.id]?.likes)}</span>
+          <span>·</span>
+          <span>评 {metricText(workShowcase[breakdownWork.id]?.comments)}</span>
+          <span>·</span>
+          <span>来源：抖音原片页</span>
+        </div>
         <div className={`mt-2.5 grid grid-cols-2 gap-2 text-[11px] ${bodyClass}`}>
           <span>钩子<br /><b className={`font-medium ${light ? 'text-ink' : 'text-white'}`}>{breakdownWork.hookType}</b></span>
           <span>节奏<br /><b className={`font-medium ${light ? 'text-ink' : 'text-white'}`}>{breakdownWork.pacing} · {breakdownWork.cutsPerMin} 切镜/分</b></span>

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { workShowcase } from './data/mock';
+import { hotWordSeeds, workShowcase } from './data/mock';
 import type { AppState, DecisionStatus, HotWord, ScriptProject, TopicCluster, WorkCard } from './data/entities';
 import { ideasFromIntent } from './lib/intent';
 import type { ContentFormat } from './lib/intent';
@@ -23,6 +23,12 @@ import type { Layer, Motif, Page, Template, TemplateId, Topic } from './types';
 
 const contentFormats: ContentFormat[] = ['口播视频', '图文'];
 
+const searchSuggestions = Array.from(new Set([
+  ...hotWordSeeds.slice(0, 4).map((item) => `${item.word} 实测怎么做`),
+  '一周 AI 大事盘点',
+  'AI 会议纪要工具实测',
+]));
+
 export default function App() {
   const [state, setState] = useState<AppState>(defaultState);
   const [ready, setReady] = useState(false);
@@ -39,6 +45,7 @@ export default function App() {
   const [accent, setAccent] = useState<AccentKey>(initialTheme.accent);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() => resolveTheme(initialTheme.mode));
   const [scrolled, setScrolled] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -83,11 +90,12 @@ export default function App() {
   );
   const decided = useMemo(() => new Set(state.decisions.map((decision) => decision.clusterId)), [state.decisions]);
 
-  const activeCandidates = useMemo(
-    () => sortCandidates(state.clusters.map((cluster) => buildCandidate(cluster, context))).filter((candidate) => !decided.has(candidate.clusterId)),
-    [state.clusters, context, decided],
+  const allCandidates = useMemo(
+    () => sortCandidates(state.clusters.map((cluster) => buildCandidate(cluster, context))),
+    [state.clusters, context],
   );
-  const candidates = activeCandidates.filter((candidate) => !candidate.blocked);
+  const activeCandidates = allCandidates.filter((candidate) => !decided.has(candidate.clusterId));
+  const candidates = allCandidates.filter((candidate) => !candidate.blocked);
   const blockedCandidates = activeCandidates.filter((candidate) => Boolean(candidate.blocked));
 
   const ideaCandidates = useMemo(() => {
@@ -203,10 +211,12 @@ export default function App() {
     setState((previous) => ({ ...previous, clusters: [cluster, ...previous.clusters] }));
   }
 
-  function submitIntent() {
-    const value = intent.trim();
-    if (!value) return;
-    setSubmittedIntent(value);
+  function submitIntent(value?: string) {
+    const text = (value ?? intent).trim();
+    if (!text) return;
+    setIntent(text);
+    setSubmittedIntent(text);
+    setSearchOpen(false);
     setPage('today');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -232,9 +242,8 @@ export default function App() {
 
             <nav aria-label="主导航" className="flex shrink-0 items-center gap-0.5 overflow-x-auto py-0.5">
               <button type="button" className={navClass(page === 'today')} onClick={() => setPage('today')}>创作首页</button>
-              <button type="button" className={navClass(page === 'works' && worksTab === 'cards')} onClick={() => { setWorksTab('cards'); setPage('works'); }}>作品卡库</button>
-              <button type="button" className={navClass(page === 'settings' && settingsTab === 'preferences')} onClick={() => { setSettingsTab('preferences'); setPage('settings'); }}>创作偏好</button>
-              <button type="button" className={navClass(page === 'settings' && settingsTab === 'templates')} onClick={() => { setSettingsTab('templates'); setPage('settings'); }}>模板库</button>
+              <button type="button" className={navClass(page === 'works')} onClick={() => { setWorksTab('cards'); setPage('works'); }}>内容资产</button>
+              <button type="button" className={navClass(page === 'settings' && (settingsTab === 'preferences' || settingsTab === 'templates'))} onClick={() => { setSettingsTab('preferences'); setPage('settings'); }}>创作配置</button>
             </nav>
           </div>
 
@@ -252,15 +261,34 @@ export default function App() {
               <input
                 value={intent}
                 onChange={(event) => setIntent(event.target.value)}
+                onFocus={() => setSearchOpen(true)}
+                onBlur={() => window.setTimeout(() => setSearchOpen(false), 140)}
+                onKeyDown={(event) => { if (event.key === 'Escape') setSearchOpen(false); }}
                 className={`h-9 w-full rounded-full border pl-8 pr-3 text-[12.5px] outline-none transition ${headerDark ? 'border-white/10 bg-white/5 text-white placeholder:text-white/35 focus:border-white/25 focus:bg-white/10 focus:ring-2 focus:ring-white/10' : 'border-line bg-[#f7f8fa] text-ink focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15'}`}
                 placeholder="一句话说清你想做什么，例如：AI 会议纪要工具实测"
                 aria-label="一句话创作入口"
               />
+              {searchOpen && (
+                <div className={`absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border p-1.5 shadow-lg ${headerDark ? 'border-white/10 bg-[#171d26] text-white' : 'border-line bg-white text-ink'}`}>
+                  <div className={`px-2 py-1 text-[10px] ${headerDark ? 'text-white/45' : 'text-muted'}`}>猜你想搜</div>
+                  {searchSuggestions.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => submitIntent(suggestion)}
+                      className={`block w-full truncate rounded-lg px-2 py-1.5 text-left text-[12px] transition ${headerDark ? 'text-white/80 hover:bg-white/10 hover:text-white' : 'text-ink hover:bg-[#f2f4f7]'}`}
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <button type="submit" className="btn-primary h-9 shrink-0 rounded-full px-3.5 text-[12px]">生成选题</button>
           </form>
 
-          <div className={`flex shrink-0 items-center justify-end gap-0.5 lg:border-l lg:pl-3 xl:pl-6 ${headerDark ? 'lg:border-white/10' : 'lg:border-line'}`}>
+          <div className={`flex shrink-0 items-center justify-end gap-0.5 lg:pl-3 xl:pl-6`}>
             <span className="hidden w-6 shrink-0 xl:block" aria-hidden="true" />
             <span
               title={backend === 'file' ? '更改已自动保存到本地文件' : '本地服务未连接，数据暂存浏览器'}
@@ -331,7 +359,7 @@ export default function App() {
         {page === 'editor' && activeProject && activeTemplate && (
           <Editor key={activeProject.id} project={activeProject} template={activeTemplate} profile={state.profile} onChange={updateProject} onBack={() => setPage('drafts')} />
         )}
-        {page === 'calendar' && <Calendar projects={state.projects} templates={state.templates} onOpen={openProject} onChange={updateProject} />}
+        {page === 'calendar' && <Calendar projects={state.projects} templates={state.templates} weekPlans={state.weekPlans ?? {}} onOpen={openProject} onChange={updateProject} onWeekPlanChange={(weekKey, value) => setState((previous) => ({ ...previous, weekPlans: { ...(previous.weekPlans ?? {}), [weekKey]: value } }))} />}
         {page === 'settings' && <Settings tab={settingsTab} onTabChange={setSettingsTab} account={state.account} profile={state.profile} templates={state.templates} projects={state.projects} themeMode={themeMode} accent={accent} onAccountChange={(account) => setState((previous) => ({ ...previous, account }))} onThemeModeChange={setThemeMode} onAccentChange={setAccent} onChange={(value) => setState((previous) => ({ ...previous, profile: value }))} onTemplateSave={saveTemplate} />}
         {page === 'studio' && (
           <Studio
@@ -339,12 +367,18 @@ export default function App() {
             clusters={state.clusters}
             templates={state.templates}
             activeProjectId={state.activeProjectId}
+            canvasPositions={state.canvasPositions ?? {}}
+            canvasEdges={state.canvasEdges ?? []}
+            onCanvasLayout={(patch) => setState((previous) => ({
+              ...previous,
+              canvasPositions: patch.positions ?? previous.canvasPositions ?? {},
+              canvasEdges: patch.edges ?? previous.canvasEdges ?? [],
+            }))}
             onOpenProject={openProject}
             onOpenTopics={() => { setWorksTab('topics'); setPage('works'); }}
             onGoCreate={() => setPage('today')}
           />
         )}
-        <div className={`mx-auto mt-12 max-w-6xl border-t pt-3 text-[11px] ${page === 'today' ? 'border-white/10 text-white/35' : 'border-line text-muted'}`}>演示原型 · 首页互动指标与生成脚本为模拟内容 · 发布前核查事实与来源</div>
       </main>
     </div>
   );

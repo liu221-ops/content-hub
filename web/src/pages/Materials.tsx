@@ -237,25 +237,15 @@ export function Materials({ materials, onChange }: Props) {
 
   return (
     <section>
-      <div className="mb-5">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <h1 className="text-[20px] font-semibold tracking-tight">素材库</h1>
-          <span className="text-[12px] text-muted">共 {materials.length} 条{platformStats ? ` · ${platformStats}` : ''}</span>
-        </div>
-        <p className="mt-1 text-[13px] text-muted">粘贴链接入库，自动按规范化链接去重。素材只记录链接和指标，不做搬运。</p>
-      </div>
-
-      <div ref={formRef} className="section-panel mb-4">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <div className="flex flex-wrap items-baseline gap-3">
-            <h2 className="section-heading">{editingId ? '编辑素材' : '新增素材'}</h2>
-            <span className="text-[11px] text-muted">只有链接必填，标题可以之后补</span>
-          </div>
+      <div className="grid items-start gap-4 lg:grid-cols-[400px_minmax(0,1fr)]">
+      <div className="flex flex-col gap-2">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="section-heading">{editingId ? '编辑素材' : '新增素材'}</h2>
           {editingId && <button className="text-[12px] text-muted hover:text-ink" onClick={reset}>取消编辑</button>}
         </div>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="素材链接 *" className="sm:col-span-3">
+      <div ref={formRef} className="section-panel">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="素材链接 *" className="sm:col-span-2">
             <div className="flex gap-2">
               <input
                 className="input h-8 min-w-0 flex-1"
@@ -301,9 +291,9 @@ export function Materials({ materials, onChange }: Props) {
           <Field label="备注">
             <input className="input h-8" placeholder="为什么存这条" value={draft.note} onChange={(event) => patch({ note: event.target.value })} />
           </Field>
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-2">
             <div className="mb-1 text-[11px] text-muted">互动指标（填数字，未知留空）</div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2">
               <label className="flex items-center gap-2 text-[12px] text-muted">播放
                 <input className="input h-8 min-w-0 flex-1" inputMode="numeric" value={draft.views} onChange={(event) => patch({ views: event.target.value })} />
               </label>
@@ -328,59 +318,53 @@ export function Materials({ materials, onChange }: Props) {
           {!duplicate && !error && notice && <span className="text-[12px] text-emerald-700">{notice}</span>}
         </div>
       </div>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="section-heading">已入库素材</h2>
+          <span className="text-[12px] text-muted">共 {materials.length} 条{platformStats ? ` · ${platformStats}` : ''}</span>
+        </div>
 
       {materials.length === 0 ? (
         <div className="rounded-md border border-dashed border-line bg-white px-6 py-10 text-center text-[13px] text-muted">
           素材库还是空的。先粘贴一条链接，之后拆作品卡时不用再翻收藏夹。
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-line bg-white">
-          <table className="w-full border-collapse text-[12px]">
-            <thead>
-              <tr className="border-b border-line bg-[#fafafa] text-left text-muted">
-                <th className="px-3 py-2 font-medium">素材</th>
-                <th className="px-3 py-2 font-medium">平台</th>
-                <th className="px-3 py-2 font-medium">作者</th>
-                <th className="px-3 py-2 font-medium">发布时间</th>
-                <th className="px-3 py-2 text-right font-medium">播放</th>
-                <th className="px-3 py-2 text-right font-medium">赞</th>
-                <th className="px-3 py-2 text-right font-medium">评</th>
-                <th className="px-3 py-2 text-right font-medium">转</th>
-                <th className="px-3 py-2 font-medium">备注</th>
-                <th className="px-3 py-2 text-right font-medium">操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {materials.map((material) => (
-                <tr key={material.id} className="border-b border-line last:border-0 hover:bg-[#fcfcfc]">
-                  <td className="max-w-[300px] px-3 py-2">
-                    <a className="text-brand hover:underline" href={material.url} target="_blank" rel="noreferrer">
-                      {material.title || '待补标题'}
-                    </a>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-muted">{material.platform}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-muted">{material.author || '—'}</td>
-                  <td className="num whitespace-nowrap px-3 py-2 text-muted">{material.publishedAt || '—'}</td>
-                  <td className="num whitespace-nowrap px-3 py-2 text-right text-muted">{formatMetric(material.metrics.views)}</td>
-                  <td className="num whitespace-nowrap px-3 py-2 text-right text-muted">{formatMetric(material.metrics.likes)}</td>
-                  <td className="num whitespace-nowrap px-3 py-2 text-right text-muted">{formatMetric(material.metrics.comments)}</td>
-                  <td className="num whitespace-nowrap px-3 py-2 text-right text-muted">{formatMetric(material.metrics.shares)}</td>
-                  <td className="max-w-[220px] px-3 py-2 text-muted">{material.note || '—'}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right">
-                    <button className="text-brand hover:underline" onClick={() => startEdit(material)}>编辑</button>
-                    <button className="ml-3 text-muted hover:text-red-600" onClick={() => remove(material)}>删除</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {materials.map((material) => (
+            <article key={material.id} className="rounded-[12px] border border-line bg-white p-4">
+              <div className="flex items-start justify-between gap-3">
+                <a className="line-clamp-2 text-[13px] font-medium leading-5 text-ink hover:text-brand" href={material.url} target="_blank" rel="noreferrer">
+                  {material.title || '待补标题'} <span className="text-muted">↗</span>
+                </a>
+                <span className="shrink-0 rounded border border-line px-1.5 py-0.5 text-[10px] text-muted">{material.platform}</span>
+              </div>
+              <div className="mt-1 text-[11px] text-muted">{material.author || '作者待补'} · {material.publishedAt || '发布时间待补'}</div>
+              <div className="mt-2 grid grid-cols-4 gap-1 rounded-md bg-[#fafafa] px-2 py-1.5 text-center">
+                {[
+                  { label: '播放', value: material.metrics.views },
+                  { label: '点赞', value: material.metrics.likes },
+                  { label: '评论', value: material.metrics.comments },
+                  { label: '转发', value: material.metrics.shares },
+                ].map((item) => (
+                  <div key={item.label}>
+                    <div className="text-[10px] text-muted">{item.label}</div>
+                    <div className="num text-[12px] font-medium text-ink">{formatMetric(item.value)}</div>
+                  </div>
+                ))}
+              </div>
+              {material.note && <p className="mt-2 line-clamp-2 text-[12px] leading-5 text-muted">{material.note}</p>}
+              <div className="mt-2.5 flex gap-3 border-t border-line pt-2 text-[11px]">
+                <button className="text-brand hover:underline" onClick={() => startEdit(material)}>编辑</button>
+                <button className="text-muted hover:text-red-600" onClick={() => remove(material)}>删除</button>
+              </div>
+            </article>
+          ))}
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-muted">
-        <span>「—」表示指标尚未解析，不代表 0 互动</span>
-        <span>去重只看规范化链接，同一视频的分享短链与长链可能仍被当成两条</span>
-        <span>素材和作品卡写入本地 server/data.json（浏览器自动备份）</span>
+      </div>
       </div>
     </section>
   );

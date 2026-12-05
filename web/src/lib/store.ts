@@ -5,6 +5,7 @@ import type { AppState, WorkCard } from '../data/entities';
 import type { Template } from '../types';
 import { ipProfile, seedTemplates } from '../data/mock';
 import { works as seedWorks } from '../data/works';
+import { withDemoPlans } from '../data/demoPlans';
 
 const LOCAL_KEY = 'content-hub:v1:app-state';
 
@@ -20,8 +21,11 @@ export const defaultState: AppState = {
   templates: seedTemplates,
   clusters: clusterSeeds,
   decisions: [],
-  projects: [],
+  projects: withDemoPlans([]),
   activeProjectId: null,
+  weekPlans: {},
+  canvasPositions: {},
+  canvasEdges: [],
 };
 
 function readLocal(): AppState | null {
@@ -49,9 +53,15 @@ function mergeWorkCards(stored: WorkCard[]): WorkCard[] {
 
 function mergeTemplates(stored: Template[]): Template[] {
   const valid = stored.filter((template) => template?.id && template.name && Array.isArray(template.fields) && template.fields.length > 0);
-  const known = new Set(valid.map((template) => template.id));
+  const seedById = new Map(seedTemplates.map((template) => [template.id, template]));
+  // 旧存档里的内置模板没有骨架字段，补齐后再展示
+  const merged = valid.map((template) => {
+    const seed = seedById.get(template.id);
+    return seed?.skeletons && !template.skeletons ? { ...template, skeletons: seed.skeletons } : template;
+  });
+  const known = new Set(merged.map((template) => template.id));
   const missing = seedTemplates.filter((template) => !known.has(template.id));
-  return valid.length === 0 ? seedTemplates : [...valid, ...missing];
+  return merged.length === 0 ? seedTemplates : [...merged, ...missing];
 }
 
 function normalize(input: unknown): AppState {
@@ -75,8 +85,11 @@ function normalize(input: unknown): AppState {
     templates: Array.isArray(raw.templates) ? mergeTemplates(raw.templates) : defaultState.templates,
     clusters: Array.isArray(raw.clusters) ? raw.clusters : defaultState.clusters,
     decisions: Array.isArray(raw.decisions) ? raw.decisions : [],
-    projects: Array.isArray(raw.projects) ? raw.projects : [],
+    projects: withDemoPlans(Array.isArray(raw.projects) ? raw.projects : []),
     activeProjectId: typeof raw.activeProjectId === 'string' ? raw.activeProjectId : null,
+    weekPlans: raw.weekPlans && typeof raw.weekPlans === 'object' ? raw.weekPlans : {},
+    canvasPositions: raw.canvasPositions && typeof raw.canvasPositions === 'object' ? raw.canvasPositions : {},
+    canvasEdges: Array.isArray(raw.canvasEdges) ? raw.canvasEdges : [],
   };
 }
 

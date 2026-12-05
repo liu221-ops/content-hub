@@ -87,6 +87,7 @@ export const seedTemplates: Template[] = [
     name: '单功能实测线',
     desc: '身份点名开场，只跑一个真实任务，回放机器证据，落地实拍',
     platforms: ['抖音', 'B站'],
+    skeletons: ['工具实测'],
     fields: [
       { key: 'hook', label: '开头钩子（第一句）', type: 'text', min: 6, max: 20, required: true, hint: '≤12 字最好，不自我介绍' },
       { key: 'task', label: '要跑的那个任务', type: 'textarea', min: 20, max: 80, required: true, hint: '必须真实、具体、可复现' },
@@ -100,6 +101,7 @@ export const seedTemplates: Template[] = [
     name: '清单速览',
     desc: '数字钩开场，6–8 秒一条，每条一句结论',
     platforms: ['抖音', '小红书'],
+    skeletons: ['快讯速评'],
     fields: [
       { key: 'hook', label: '数字钩', type: 'text', min: 6, max: 20, required: true, hint: '带一个具体数字' },
       { key: 'items', label: '条目（每条一句结论）', type: 'list', required: true, hint: '6–9 条，每行一条' },
@@ -111,6 +113,7 @@ export const seedTemplates: Template[] = [
     name: '提示词卡三段式',
     desc: '01/02/03 三段，每段一张可截图卡',
     platforms: ['小红书', '抖音'],
+    skeletons: ['工具实测'],
     fields: [
       { key: 'hook', label: '开头钩子', type: 'text', min: 6, max: 20, required: true },
       { key: 'card1', label: '01 卡内容', type: 'textarea', min: 10, max: 60, required: true },
@@ -124,6 +127,7 @@ export const seedTemplates: Template[] = [
     name: '截图观点片',
     desc: '每条结论挂一张来源截图，黄字字幕，全静态',
     platforms: ['抖音', 'B站', '公众号'],
+    skeletons: ['深度拆解', '观点对垒'],
     fields: [
       { key: 'hook', label: '开头钩子', type: 'text', min: 6, max: 20, required: true },
       { key: 'thesis', label: '核心判断（一句话）', type: 'text', min: 10, max: 40, required: true },
@@ -137,6 +141,7 @@ export const seedTemplates: Template[] = [
     name: '效果前置 + 工时账本',
     desc: '先给成品，再报花了多久省了多少，最后拆过程',
     platforms: ['抖音', '公众号'],
+    skeletons: ['深度拆解'],
     fields: [
       { key: 'result', label: '先给成品（一句话描述）', type: 'text', min: 8, max: 30, required: true },
       { key: 'numbers', label: '工时账本', type: 'text', min: 8, max: 40, required: true, hint: '原来多久 → 现在多久' },
@@ -219,6 +224,13 @@ export const ipProfile: Profile = {
   audience: '开发者、产品经理、中小企业主',
   tone: '冷静、给判断、不说废话',
   banned: ['赋能', '抓手', '闭环', '颠覆', '革命性'],
+  platforms: ['抖音', '小红书'],
+  defaultDuration: '60–90 秒',
+  speakingRate: '中等偏快',
+  taste: '均衡',
+  benchmarks: '数字生命卡兹克、AI 进化论',
+  cadence: '每周 3 条',
+  cta: '评论区说说你最想先试哪个',
   resources: '一人 + 一台电脑，可录屏，不外拍',
   durationLimit: 120,
   weights: { heat: 30, fit: 25, fresh: 20, evidence: 15, cost: 10 },

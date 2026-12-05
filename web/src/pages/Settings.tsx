@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AccountProfile, Profile, ScriptProject } from '../data/entities';
 import type { FieldType, Template, TemplateField } from '../types';
 import { FACTOR_META } from '../lib/score';
@@ -24,15 +24,6 @@ type SettingsProps = {
 };
 
 export type SettingsTab = 'account' | 'preferences' | 'templates' | 'appearance' | 'ai' | 'advanced';
-
-const tabLabels: Record<SettingsTab, string> = {
-  account: '账号资料',
-  preferences: '创作偏好',
-  templates: '模板库',
-  appearance: '外观与通用',
-  ai: 'AI 接入',
-  advanced: '通知与安全',
-};
 
 type AiConfig = {
   provider: 'OpenAI 兼容' | 'Anthropic' | '自定义';
@@ -170,6 +161,18 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
   const [aiConfig, setAiConfig] = useState<AiConfig>(() => ({ ...defaultAiConfig, ...readStored<Partial<AiConfig>>(AI_CONFIG_KEY, {}) }));
   const [mcpServers, setMcpServers] = useState<McpEntry[]>(() => readStored(AI_MCP_KEY, defaultMcpServers));
   const [aiNotice, setAiNotice] = useState('');
+  const [density, setDensity] = useState<'comfortable' | 'compact'>(() => window.localStorage.getItem('contenthub.ui.density') === 'compact' ? 'compact' : 'comfortable');
+  const [reduceMotion, setReduceMotion] = useState(() => window.localStorage.getItem('contenthub.ui.motion') === 'reduce');
+
+  useEffect(() => {
+    document.documentElement.dataset.density = density;
+    window.localStorage.setItem('contenthub.ui.density', density);
+  }, [density]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('reduce-motion', reduceMotion);
+    window.localStorage.setItem('contenthub.ui.motion', reduceMotion ? 'reduce' : 'standard');
+  }, [reduceMotion]);
 
   function updateAccount(patch: Partial<AccountProfile>) {
     onAccountChange({ ...account, ...patch });
@@ -242,15 +245,18 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
 
   const standalone = activeTab === 'preferences' || activeTab === 'templates';
 
-  return <section className="mx-auto max-w-[1180px]">
-    <div className="mb-5">
-      {!standalone && <div className="text-[12px] text-muted">设置 / {tabLabels[activeTab]}</div>}
-      <h1 className="mt-0.5 text-[20px] font-semibold">{tabLabels[activeTab]}</h1>
-      {!standalone && <p className="mt-1 text-[13px] text-muted">这里是账号设置的基础框架：账号资料、创作偏好、模板库、AI 接入、外观与通用、通知与安全。演示环境没有真实登录，资料只保存在当前工作区。</p>}
-    </div>
+  return <section className="mx-auto max-w-[1240px]">
+    {standalone && (
+      <div className="mb-4 flex items-center">
+        <div className="flex overflow-hidden rounded-md border border-line text-[12px]">
+          <button type="button" onClick={() => setActiveTab('preferences')} className={`px-3 py-1.5 transition ${activeTab === 'preferences' ? 'bg-brand/10 font-medium text-brand' : 'text-muted hover:text-ink'}`}>账号与偏好</button>
+          <button type="button" onClick={() => setActiveTab('templates')} className={`border-l border-line px-3 py-1.5 transition ${activeTab === 'templates' ? 'bg-brand/10 font-medium text-brand' : 'text-muted hover:text-ink'}`}>结构模板</button>
+        </div>
+      </div>
+    )}
 
     <div className={`grid items-start gap-5 ${standalone ? '' : 'lg:grid-cols-[184px_minmax(0,1fr)]'}`}>
-      {!standalone && <nav aria-label="账号设置分区" className="flex gap-1 overflow-x-auto lg:sticky lg:top-[132px] lg:flex-col">
+      {!standalone && <nav aria-label="账号设置分区" className="flex gap-1 overflow-x-auto lg:sticky lg:top-[68px] lg:flex-col">
         {settingsTabs.map((tab) => (
           <button
             key={tab.key}
@@ -265,12 +271,11 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
         ))}
       </nav>}
 
-      <div className="min-w-0 space-y-5">
+      <div className={standalone ? (activeTab === 'preferences' ? 'grid items-start gap-4 xl:grid-cols-2' : 'space-y-5') : 'min-w-0 space-y-5'}>
         {activeTab === 'account' && (
           <div className="section-panel">
             <div className="mb-4 border-b border-line pb-3">
               <h2 className="section-heading">账号资料</h2>
-              <p className="mt-1 text-[12px] text-muted">基础资料会随工作区自动保存；头像上传与账号绑定后续再接入。</p>
             </div>
             <div className="grid gap-5 sm:grid-cols-[96px_minmax(0,1fr)]">
               <div>
@@ -346,8 +351,25 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
               </button>
             ))}
           </div>
-          <div className="mt-4 rounded-md border border-dashed border-line bg-[#fafafa] p-3 text-[11px] leading-5 text-muted">
-            更多通用设置待定：默认内容形态、导航顺序、列表密度、快捷键等。想好后我再接上。
+          <div className="mt-5 border-t border-line pt-4">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <div className="text-[12px] font-medium text-ink">界面密度</div>
+                <p className="mt-0.5 text-[11px] text-muted">紧凑会收紧卡片内边距，一屏看到更多内容。</p>
+                <div className="mt-2 flex w-fit overflow-hidden rounded-md border border-line text-[12px]">
+                  <button type="button" aria-pressed={density === 'comfortable'} onClick={() => setDensity('comfortable')} className={`px-3 py-1.5 transition ${density === 'comfortable' ? 'bg-brand/10 font-medium text-brand' : 'bg-white text-muted hover:text-ink'}`}>舒适</button>
+                  <button type="button" aria-pressed={density === 'compact'} onClick={() => setDensity('compact')} className={`border-l border-line px-3 py-1.5 transition ${density === 'compact' ? 'bg-brand/10 font-medium text-brand' : 'bg-white text-muted hover:text-ink'}`}>紧凑</button>
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] font-medium text-ink">动效</div>
+                <p className="mt-0.5 text-[11px] text-muted">减弱后关闭过渡和悬浮动画，适合长时间编辑。</p>
+                <div className="mt-2 flex w-fit overflow-hidden rounded-md border border-line text-[12px]">
+                  <button type="button" aria-pressed={!reduceMotion} onClick={() => setReduceMotion(false)} className={`px-3 py-1.5 transition ${!reduceMotion ? 'bg-brand/10 font-medium text-brand' : 'bg-white text-muted hover:text-ink'}`}>标准</button>
+                  <button type="button" aria-pressed={reduceMotion} onClick={() => setReduceMotion(true)} className={`border-l border-line px-3 py-1.5 transition ${reduceMotion ? 'bg-brand/10 font-medium text-brand' : 'bg-white text-muted hover:text-ink'}`}>减弱</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -473,44 +495,94 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
         )}
 
         {activeTab === 'templates' && (
-        <div className="section-panel">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-            <h2 className="section-heading">模板库 <span className="num ml-1 text-[12px] font-normal text-muted">{templates.length}</span></h2>
-        <button className="btn-secondary" onClick={() => setEditing({ template: newTemplate(), isNew: true })}>+ 新建模板</button>
-      </div>
-      <p className="mb-3 text-[12px] text-muted">模板决定生成脚本的字段和段落结构，修改后对之后生成的脚本生效；已生成的草稿内容不受影响。使用次数按脚本项目实时统计。</p>
-      <div className="grid gap-2 sm:grid-cols-2">{templates.map((template) => {
-        const usage = usageOf(template.id);
-        const guide = templateGuides[template.id];
-        const rate = hitRateOf(template.id);
-        return <div key={template.id} className="rounded-md border border-line bg-[#fafafa] p-3">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="truncate font-medium">{template.name}</h3>
-              <div className="mt-0.5 text-[11px] text-muted">{template.platforms.join(' / ')} · {template.fields.length} 个字段</div>
+        <div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-baseline gap-2">
+              <h2 className="section-heading">模板库</h2>
+              <span className="num text-[12px] text-muted">{templates.length}</span>
             </div>
-            <button className="btn-secondary h-7 shrink-0 px-2 text-[11px]" onClick={() => setEditing({ template, isNew: false })} aria-label={`编辑${template.name}`}>编辑</button>
+            <button className="btn-secondary h-8 px-2.5 text-[12px]" onClick={() => setEditing({ template: newTemplate(), isNew: true })}>+ 新建模板</button>
           </div>
-          <p className="mt-1 min-h-[34px] text-[12px] leading-[1.5] text-muted">{template.desc || '暂无结构说明'}</p>
-          <div className="mt-2 space-y-1 text-[11px] leading-[1.6] text-muted">
-            {guide ? <>
-              <p><span className="font-medium text-ink">示例：</span>{guide.example}</p>
-              <p><span className="font-medium text-ink">制作成本：</span>{guide.cost}</p>
-            </> : <p>自定义模板暂无示例与制作成本说明。</p>}
-          </div>
-          <div className="mt-2 border-t border-line pt-2 text-[11px] text-muted">
-            <div>模板命中率：{rate.samples === 0 ? '暂无可用样本（明确 / 存疑商单已排除）' : <><b className="num font-medium text-ink">{Math.round((rate.hits / rate.samples) * 100)}%</b>（{rate.hits}/{rate.samples} 条非商单样本热度 ≥80）</>}</div>
-            <div className="mt-1">
-              {usage.total === 0 ? '暂未被采用' : <>采用 <b className="num font-medium text-ink">{usage.total}</b> 次 · 草稿 <span className="num">{usage.draft}</span> · 已排期 <span className="num">{usage.scheduled}</span> · 已拍 <span className="num">{usage.shot}</span></>}
-            </div>
-          </div>
-        </div>;
-      })}</div>
-    </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{templates.map((template) => {
+            const usage = usageOf(template.id);
+            const guide = templateGuides[template.id];
+            const rate = hitRateOf(template.id);
+            const hitText = rate.samples === 0 ? '暂无可用样本' : `${Math.round((rate.hits / rate.samples) * 100)}%（${rate.hits}/${rate.samples} 条非商单样本热度 ≥80）`;
+            const usageText = usage.total === 0 ? '暂未被采用' : `采用 ${usage.total} 次 · 草稿 ${usage.draft} · 已排期 ${usage.scheduled} · 已拍 ${usage.shot}`;
+            return <div
+              key={template.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => setEditing({ template, isNew: false })}
+              onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setEditing({ template, isNew: false }); } }}
+              className="group relative cursor-pointer rounded-lg border border-line bg-white p-3 transition hover:border-brand/40 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="min-w-0 truncate text-[13px] font-medium text-ink">{template.name}</h3>
+                <span className="shrink-0 text-[10px] text-muted opacity-0 transition group-hover:opacity-100">编辑</span>
+              </div>
+              <div className="mt-0.5 text-[11px] text-muted">{template.platforms.join(' / ')} · {template.fields.length} 字段</div>
+              {template.skeletons?.length ? <div className="mt-1.5 flex flex-wrap gap-1">{template.skeletons.map((skeleton) => <span key={skeleton} className="rounded border border-line bg-[#fafafa] px-1 py-0.5 text-[10px] text-muted">{skeleton}</span>)}</div> : null}
+              <p className="mt-1.5 line-clamp-1 text-[11px] text-muted">{template.desc || '暂无结构说明'}</p>
+
+              <div className="pointer-events-none invisible absolute left-0 top-full z-30 mt-1 w-[300px] rounded-lg border border-line bg-white p-3 text-[11px] leading-5 text-muted opacity-0 shadow-xl transition group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100">
+                <div className="mb-1 text-[12px] font-medium text-ink">{template.name}</div>
+                <p>{template.desc || '暂无结构说明'}</p>
+                {guide && <p className="mt-1"><span className="font-medium text-ink">示例：</span>{guide.example}</p>}
+                {guide && <p className="mt-1"><span className="font-medium text-ink">制作成本：</span>{guide.cost}</p>}
+                <p className="mt-1"><span className="font-medium text-ink">模板命中率：</span>{hitText}</p>
+                <p className="mt-0.5"><span className="font-medium text-ink">使用：</span>{usageText}</p>
+              </div>
+            </div>;
+          })}</div>
+        </div>
         )}
 
         {activeTab === 'preferences' && (
           <div className="section-panel">
+            <h2 className="section-heading mb-4 border-b border-line pb-3">发布与选题</h2>
+            <div className="text-[12px] text-muted">发布平台（点击切换，按选择顺序分发）</div>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {platformOptions.map((platform) => {
+                const active = (profile.platforms ?? []).includes(platform);
+                return <button
+                  key={platform}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChange({ ...profile, platforms: active ? (profile.platforms ?? []).filter((item) => item !== platform) : [...(profile.platforms ?? []), platform] })}
+                  className={`rounded-full border px-2.5 py-1 text-[12px] transition ${active ? 'border-brand bg-brand/10 font-medium text-brand' : 'border-line bg-white text-muted hover:text-ink'}`}
+                >{platform}</button>;
+              })}
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <label className="text-[12px] text-muted">默认时长
+                <input className="input mt-1 w-full text-[13px] text-ink" placeholder="例如 60–90 秒" value={profile.defaultDuration ?? ''} onChange={(event) => onChange({ ...profile, defaultDuration: event.target.value })} />
+              </label>
+              <label className="text-[12px] text-muted">口播语速
+                <input className="input mt-1 w-full text-[13px] text-ink" placeholder="例如 中等偏快" value={profile.speakingRate ?? ''} onChange={(event) => onChange({ ...profile, speakingRate: event.target.value })} />
+              </label>
+              <label className="text-[12px] text-muted">更新节奏
+                <input className="input mt-1 w-full text-[13px] text-ink" placeholder="例如 每周 3 条" value={profile.cadence ?? ''} onChange={(event) => onChange({ ...profile, cadence: event.target.value })} />
+              </label>
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <label className="text-[12px] text-muted">选题口味
+                <select className="input mt-1 w-full text-[13px] text-ink" value={profile.taste ?? '均衡'} onChange={(event) => onChange({ ...profile, taste: event.target.value })}>
+                  {['偏新颖', '均衡', '偏稳妥'].map((option) => <option key={option} value={option}>{option}</option>)}
+                </select>
+              </label>
+              <label className="text-[12px] text-muted sm:col-span-2">对标账号（逗号分隔）
+                <input className="input mt-1 w-full text-[13px] text-ink" placeholder="例如：数字生命卡兹克、AI 进化论" value={profile.benchmarks ?? ''} onChange={(event) => onChange({ ...profile, benchmarks: event.target.value })} />
+              </label>
+            </div>
+            <label className="mt-4 block text-[12px] text-muted">常用结尾动作 / 口头禅
+              <input className="input mt-1 w-full text-[13px] text-ink" placeholder="例如：评论区说说你最想先试哪个" value={profile.cta ?? ''} onChange={(event) => onChange({ ...profile, cta: event.target.value })} />
+            </label>
+          </div>
+        )}
+
+        {activeTab === 'preferences' && (
+          <div className="section-panel xl:col-span-2">
             <h2 className="section-heading mb-1">打分权重</h2>
       <p className="mb-4 text-[12px] text-muted">权重实时参与今日候选打分；分项缺少数据时该因子不参与，候选用「待评估」提示。</p>
       <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">

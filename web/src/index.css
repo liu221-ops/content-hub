@@ -13,11 +13,50 @@ body,
   --brand-soft: 125 160 255;
 }
 
+html {
+  /* 始终预留纵向滚动条位置，避免长短页面切换时导航横向跳动 */
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
 body {
   @apply bg-[#10141b] text-ink font-sans;
   font-size: 14px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+}
+
+/* 细滚动条：长页面不抢视觉重心 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 152, 166, 0.42) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(140, 152, 166, 0.32);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(140, 152, 166, 0.55);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 紧凑密度：统一收紧面板内边距 */
+html[data-density='compact'] .section-panel {
+  padding: 12px;
+}
+
+/* 减弱动效：关闭过渡与动画 */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  transition-duration: 0.001ms !important;
+  animation-duration: 0.001ms !important;
 }
 
 [data-theme='dark'] body {
