@@ -273,7 +273,7 @@ export function Calendar({ projects, templates, weekPlans, onOpen, onChange, onW
                         {dayPlans.map((plan) => (
                           <div
                             key={plan.id}
-                            className="cursor-default select-none rounded border border-dashed border-[#c8d3e4] bg-white/70 px-2 py-1.5"
+                            className="plan-card cursor-default select-none rounded border border-dashed border-[#c8d3e4] bg-white/70 px-2 py-1.5"
                             title="每周固定计划，示例内容不可点击"
                             aria-disabled="true"
                           >
@@ -353,7 +353,7 @@ export function Calendar({ projects, templates, weekPlans, onOpen, onChange, onW
                           {dayPlans.map((plan) => (
                             <div
                               key={plan.id}
-                              className="cursor-default select-none truncate rounded border border-dashed border-[#c8d3e4] px-1 py-0.5 text-[9px] text-muted"
+                              className="plan-card cursor-default select-none truncate rounded border border-dashed border-[#c8d3e4] px-1 py-0.5 text-[9px] text-muted"
                               title="每周固定计划，示例内容不可点击"
                               aria-disabled="true"
                             >
