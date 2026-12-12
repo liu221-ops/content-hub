@@ -188,6 +188,69 @@ export async function modelChecks(
   return out;
 }
 
+/**
+ * 执行自检：拿一个新话题按这条写法试写一小段，再独立复查「规则是否指导了关键选择」。
+ *
+ * 讨论稿的原话：「AI 用新话题试写一小段，再独立审查规则是否指导了关键选择。
+ * 发现缺项后补充规则并重试。」
+ *
+ * 关键是两次调用分开：写作时只看规则，复查时只看规则与试写结果，
+ * 免得模型自己写自己夸。写不出来或规则太笼统，都要如实记成 warn。
+ */
+export async function selfTestCheck(
+  itemId: number,
+  segment: AnalysisSegment,
+): Promise<ValidationItem> {
+  const rule = String(segment.note ?? '').trim();
+  if (rule.length < 8) {
+    return item('selftest.skip', '执行自检', 'skip', `「${segment.label}」这块的写法记录太短，没法据此试写。`, []);
+  }
+
+  // 第一次：只给规则，让它换个话题写一小段
+  const writeSystem = `你是短视频编剧。下面是一条从别人的视频里提炼出来的「写法规则」。
+请换一个与规则无关的新话题，严格按这条规则写一小段口播（80–140 字）。
+只输出 JSON：{"topic":"你选的新话题","draft":"口播正文"}`;
+  const writeUser = `这条规则要完成的作用：${rule}\n所属板块：${segment.label}\n参考篇幅：约 ${segment.chars ?? 100} 字`;
+
+  const w = await chat({ role: 'light', messages: [{ role: 'system', content: writeSystem }, { role: 'user', content: writeUser }], itemId });
+  const written = extractJson<{ topic?: string; draft?: string }>(w.content);
+  const topic = String(written?.topic ?? '').trim();
+  const draft = String(written?.draft ?? '').trim();
+  if (!draft) {
+    return item('selftest.fail', '执行自检', 'warn', '按这条写法没能写出可用的一小段，说明规则不够可执行。', []);
+  }
+
+  // 第二次：独立复查，只看规则与试写结果
+  const reviewSystem = `你是审稿人。有人根据一条「写法规则」自己写了一小段口播。
+请判断这条规则是否真的指导了关键选择，而不是只给了一个笼统方向。
+
+检查三点：
+1. 写的人能不能从规则里看出「该选什么内容」？
+2. 能不能看出「按什么顺序或结构写」？
+3. 这段是否完成了该板块应有的任务？
+
+只输出 JSON：
+{"verdict":"够用|太笼统|缺条件","missing":["规则里缺的具体一项"],"reason":"一句话理由"}`;
+  const reviewUser = `写法规则：${rule}\n板块任务：${segment.label}\n试写内容：${draft}`;
+
+  const r = await chat({ role: 'deep', messages: [{ role: 'system', content: reviewSystem }, { role: 'user', content: reviewUser }], itemId });
+  const reviewed = extractJson<{ verdict?: string; missing?: unknown; reason?: string }>(r.content);
+  const verdict = String(reviewed?.verdict ?? '');
+  const missing = Array.isArray(reviewed?.missing) ? reviewed.missing.map(String).slice(0, 4) : [];
+  const reason = String(reviewed?.reason ?? '').trim();
+
+  const status: ValidationItem['status'] = verdict === '够用' ? 'pass' : 'warn';
+  const detail = verdict === '够用'
+    ? `换题试写（${topic || '新话题'}）能照着写出来：${reason}`
+    : `规则偏${verdict || '笼统'}：${reason}${missing.length ? `；建议补：${missing.join('、')}` : ''}`;
+
+  return item('selftest', '执行自检', status, detail, [
+    `试写话题：${topic || '未说明'}`,
+    `试写片段：${draft.slice(0, 80)}`,
+    ...missing.map((m) => `缺项：${m}`),
+  ]);
+}
+
 export function summarize(items: ValidationItem[]): ValidationRecord['summary'] {
   return {
     pass: items.filter((x) => x.status === 'pass').length,

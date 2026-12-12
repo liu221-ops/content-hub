@@ -170,6 +170,8 @@ export interface AnalysisSegment {
   ratio?: number;
   /** 本段对应的原始字幕文本，用于回查原话 */
   quote?: string;
+  /** 这段该配什么画面（拆解时依据文稿与画面实测写出） */
+  shot?: string;
 }
 
 /** 商单判定：无 / 疑似 / 待确认。结论必须带证据 */

@@ -41,7 +41,7 @@ type Cache = { bytes: number; files: number; quotaBytes: number; quotaGb: number
 
 type Segment = {
   label: string; start: number; end: number; note?: string;
-  chars?: number; ratio?: number; quote?: string;
+  chars?: number; ratio?: number; quote?: string; shot?: string;
 };
 
 type CommercialVerdict = {
@@ -761,6 +761,11 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                                   {s.quote && (
                                     <p className="mt-1 border-l-2 border-line pl-2 text-[11.5px] leading-5 text-muted">
                                       原话：{s.quote.slice(0, 120)}
+                                    </p>
+                                  )}
+                                  {s.shot && (
+                                    <p className="mt-1 border-l-2 border-blue-200 pl-2 text-[11.5px] leading-5 text-ink/70">
+                                      画面：{s.shot}
                                     </p>
                                   )}
 
