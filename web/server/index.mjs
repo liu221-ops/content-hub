@@ -796,12 +796,24 @@ const server = http.createServer(async (req, res) => {
             headers: {
               Authorization: `Bearer ${token}`,
               ...(body ? { 'Content-Type': req.headers['content-type'] || 'application/json' } : {}),
+              // 视频拖动进度条要 Range，原样转发
+              ...(req.headers.range ? { Range: req.headers.range } : {}),
             },
             body: body && req.method !== 'GET' && req.method !== 'HEAD' ? body : undefined,
           });
-          const text = await upstream.text();
-          res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });
-          res.end(text);
+
+          // 媒体文件（封面/视频）是二进制，必须按字节透传，
+          // 不能用 text()，否则图片和视频会变成乱码。
+          const headers = {};
+          for (const key of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag']) {
+            const v = upstream.headers.get(key);
+            if (v) headers[key] = v;
+          }
+          if (!headers['content-type']) headers['content-type'] = 'application/octet-stream';
+          const buf = Buffer.from(await upstream.arrayBuffer());
+          if (!headers['content-length']) headers['content-length'] = String(buf.length);
+          res.writeHead(upstream.status, headers);
+          res.end(buf);
         } catch (err) {
           sendJson(res, 502, { error: 'hub_unreachable', message: String(err && err.message || err) });
         }
