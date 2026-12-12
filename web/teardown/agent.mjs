@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { loadLlmConfig, describe as describeLlm, checkLlm, enrich, listModels } from './llm.mjs';
 import { loadAsrConfig, describeAsr, checkAsr, transcribe } from './asr.mjs';
 import { describeVisual, extractVisual, summarizeVisual, ocrContext, extractFaces } from './visual.mjs';
+import { readHubLlm, readHubAsr } from './hub-config.mjs';
 
 // ---------- 参数 ----------
 const argv = process.argv.slice(2);
@@ -36,8 +37,43 @@ if (!input && !fromScraper && !has('--check-llm') && !has('--check-asr') && !has
 }
 
 // 配置（均可缺失）
-const llmCfg = loadLlmConfig();
-const asrCfg = loadAsrConfig(llmCfg);
+// 优先级：本地 config.json（临时覆盖） → crawler 的 config/llm.json 与 asr.json（唯一真源）
+let llmCfg = loadLlmConfig();
+if (!llmCfg.enabled && !has('--no-hub-config')) {
+  const hubLlm = readHubLlm();
+  if (hubLlm) {
+    llmCfg = {
+      enabled: true,
+      baseUrl: hubLlm.baseUrl,
+      apiKey: hubLlm.apiKey,
+      model: hubLlm.model,
+      timeoutMs: 180000,
+      extraBody: {},
+      raw: {},
+      source: `crawler:${hubLlm.name || hubLlm.model}`,
+    };
+    console.log(`模型配置来自 crawler：${hubLlm.name || hubLlm.model} · ${hubLlm.baseUrl}`);
+  }
+}
+
+let asrCfg = loadAsrConfig(llmCfg);
+// crawler 里有独立的云端语音配置时优先用它的（否则会继承对话模型地址，DeepSeek 官方没有语音接口）
+if (!has('--no-hub-config')) {
+  const hubAsr = readHubAsr();
+  if (hubAsr?.baseUrl && hubAsr?.apiKey) {
+    asrCfg = {
+      enabled: true,
+      baseUrl: hubAsr.baseUrl,
+      apiKey: hubAsr.apiKey,
+      model: hubAsr.model,
+      language: 'zh',
+      timeoutMs: 180000,
+      raw: {},
+      source: 'crawler:asr.json',
+    };
+    console.log(`语音配置来自 crawler：${hubAsr.model} · ${hubAsr.baseUrl}`);
+  }
+}
 const useLlm = !has('--no-llm') && llmCfg.enabled;
 const useAsr = !has('--no-asr') && asrCfg.enabled && !transcriptPath;
 const useVisual = !has('--no-visual');
