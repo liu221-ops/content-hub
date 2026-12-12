@@ -38,7 +38,7 @@ if (problems.length) {
 
 const children = [];
 function run(name, cmd, args, cwd) {
-  const child = spawn(cmd, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
+  const child = spawn(cmd, args, { cwd, stdio: 'inherit' });
   child.on('exit', (code) => {
     console.log(`[${name}] 退出 (code ${code})`);
     shutdown();
@@ -57,7 +57,13 @@ function shutdown() {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-// 采集后端
-run('crawler', 'npm', ['start'], crawlerRoot);
+// 采集后端：直接用 node 跑 tsx 的入口，不走 npm（路径带空格时 shell 会拆错）
+const tsxCli = path.join(crawlerRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+if (!fs.existsSync(tsxCli)) {
+  console.error('找不到 tsx，先在 crawler 目录跑 npm install');
+  process.exit(1);
+}
+run('crawler', process.execPath, [tsxCli, 'server/src/index.ts'], crawlerRoot);
+
 // 我们的服务（前端 + 转发 + 统计）
 run('web', process.execPath, ['server/index.mjs'], webRoot);
