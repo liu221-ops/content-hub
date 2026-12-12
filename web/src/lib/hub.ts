@@ -144,6 +144,7 @@ export const getStructureBank = (accountId?: number) =>
 export const getPatternBank = (accountId?: number) =>
   reqLocal('/api/stats/patterns' + (accountId ? `?accountId=${accountId}` : ''));
 export const getItemScore = (itemId: number) => reqLocal(`/api/stats/score/${itemId}`);
+export const getAccountProfile = (accountId: number) => reqLocal(`/api/stats/profile/${accountId}`);
 
 
 /* ---------- 媒体地址（给 <img>/<video> 用，不是 JSON） ---------- */

@@ -19,6 +19,7 @@ const dataFile = path.join(here, 'data.json');
 
 // 结构银行与打分（读 crawler 的 SQLite，只读）
 const stats = await import('./stats.mjs');
+const profile = await import('./profile.mjs');
 const statsDbOk = () => stats.dbAvailable();
 
 // 数据目录解析（支持搬到别的盘）
@@ -769,6 +770,13 @@ const server = http.createServer(async (req, res) => {
             const r = stats.scoreItem(Number(m[1]));
             if (!r) { sendJson(res, 404, { error: 'item_not_found' }); return; }
             sendJson(res, 200, r);
+            return;
+          }
+          const pm = pathname.match(/^\/api\/stats\/profile\/(\d+)$/);
+          if (pm) {
+            const p = await profile.profileForAccount(Number(pm[1]));
+            if (!p) { sendJson(res, 404, { error: 'account_not_found' }); return; }
+            sendJson(res, 200, p);
             return;
           }
           sendJson(res, 404, { error: 'unknown_stats_endpoint' });
