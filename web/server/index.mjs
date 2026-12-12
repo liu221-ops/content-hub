@@ -28,6 +28,9 @@ const { tokenPath: resolveTokenPath, dataRoot } = await import('./datadir.mjs');
 // 方法卡：从拆解报告归纳出的可复用方法
 const methodCards = await import('./method-cards.mjs');
 
+// 按方法生成脚本
+const generator = await import('./generate.mjs');
+
 // crawler 服务（Fastify）的访问令牌：由它自己写在数据目录里。
 // 只在服务端读，不下发浏览器。数据目录支持搬到别的盘（见 datadir.mjs）。
 function readHubToken() {
@@ -849,6 +852,23 @@ const server = http.createServer(async (req, res) => {
           res.end(buf);
         } catch (err) {
           sendJson(res, 502, { error: 'hub_unreachable', message: String(err && err.message || err) });
+        }
+        return;
+      }
+
+      // 按方法生成脚本
+      if (pathname === '/api/generate') {
+        if (req.method !== 'POST') { sendJson(res, 405, { error: 'method_not_allowed' }); return; }
+        try {
+          let payload;
+          try { payload = JSON.parse(await readBody(req)); }
+          catch { sendJson(res, 400, { error: '请求体不是合法 JSON' }); return; }
+          const result = await generator.generateFromMethods(payload ?? {});
+          sendJson(res, 200, result);
+        } catch (err) {
+          const message = String(err && err.message || err);
+          sendJson(res, message === 'no_llm_config' || message === 'method_library_empty' || message === 'topic_required' ? 400 : 500,
+            { error: message });
         }
         return;
       }

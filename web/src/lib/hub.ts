@@ -23,6 +23,7 @@ type ReqOptions = {
   method?: string;
   body?: string;
   headers?: Record<string, string>;
+  signal?: AbortSignal;
 };
 
 async function req<T = unknown>(path: string, options: ReqOptions = {}): Promise<T> {
@@ -129,8 +130,13 @@ export const saveMonitoringPolicy = (policy: {
  * 这几个是我们自己后端算的（读 crawler 的 SQLite），不在 /api/hub 前缀下，
  * 所以用独立的请求函数。
  */
-async function reqLocal<T = unknown>(path: string): Promise<T> {
-  const res = await fetch(path);
+async function reqLocal<T = unknown>(path: string, options: ReqOptions = {}): Promise<T> {
+  const res = await fetch(path, {
+    method: options.method ?? 'GET',
+    headers: options.headers,
+    body: options.body,
+    signal: options.signal,
+  });
   const text = await res.text();
   let data: unknown = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* ignore */ }
@@ -149,6 +155,15 @@ export const getAccountProfile = (accountId: number) => reqLocal(`/api/stats/pro
 /* ---------- 方法库 ---------- */
 export const getMethodCards = () => reqLocal('/api/method-cards');
 export const buildMethodCards = () => reqLocal('/api/method-cards/build');
+
+/* ---------- 按方法生成 ---------- */
+export const generateScript = (input: {
+  topic: string; audience?: string; style?: string; lengthWords?: number; candidates?: number;
+}) => reqLocal('/api/generate', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(input),
+});
 
 
 /* ---------- 媒体地址（给 <img>/<video> 用，不是 JSON） ---------- */
