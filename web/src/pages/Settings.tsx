@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AccountProfile, Profile, ScriptProject } from '../data/entities';
 import type { FieldType, Template, TemplateField } from '../types';
 import { FACTOR_META } from '../lib/score';
+import { HubSettings } from '../components/HubSettings';
 import { templateGuides, workShowcase } from '../data/mock';
 import { works } from '../data/works';
 import { accentOptions, themeOptions } from '../lib/theme';
@@ -378,13 +379,15 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
 
         {activeTab === 'ai' && (
           <div className="space-y-5">
+            <HubSettings />
+
             <div className="section-panel">
               <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
                 <div>
-                  <h2 className="section-heading">自定义 AI 模型</h2>
-                  <p className="mt-1 text-[12px] text-muted">接入自己的模型服务，供热词趋势预测、选题评估等能力使用。当前为占位配置，保存后只存在本地浏览器。</p>
+                  <h2 className="section-heading">自定义 AI 模型（占位）</h2>
+                  <p className="mt-1 text-[12px] text-muted">上面是 crawler 里的真实模型配置；这里保留原有的本地占位表单，供热词预测等前端能力使用。</p>
                 </div>
-                <span className="shrink-0 rounded-full border border-line bg-[#fafafa] px-2 py-0.5 text-[10px] text-muted">后端未接入</span>
+                <span className="shrink-0 rounded-full border border-line bg-[#fafafa] px-2 py-0.5 text-[10px] text-muted">仅存浏览器</span>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-[12px] text-muted">提供方

@@ -7,7 +7,9 @@
     "api": "node server/index.mjs",
     "vite": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "crawler": "npm --prefix crawler start",
+    "start:all": "node scripts/start-all.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

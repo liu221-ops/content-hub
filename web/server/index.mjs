@@ -16,6 +16,26 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..');
 const distRoot = path.join(webRoot, 'dist');
 const dataFile = path.join(here, 'data.json');
+
+// 结构银行与打分（读 crawler 的 SQLite，只读）
+const stats = await import('./stats.mjs');
+const statsDbOk = () => stats.dbAvailable();
+
+// 数据目录解析（支持搬到别的盘）
+const { tokenPath: resolveTokenPath, dataRoot } = await import('./datadir.mjs');
+
+// crawler 服务（Fastify）的访问令牌：由它自己写在数据目录里。
+// 只在服务端读，不下发浏览器。数据目录支持搬到别的盘（见 datadir.mjs）。
+function readHubToken() {
+  try {
+    const p = resolveTokenPath();
+    if (!existsSync(p)) return null;
+    const j = JSON.parse(readFileSync(p, 'utf8'));
+    return j.token || null;
+  } catch {
+    return null;
+  }
+}
 const PORT = Number(process.env.PORT || 8787);
 const MAX_BODY = 4 * 1024 * 1024;
 
@@ -721,6 +741,84 @@ const server = http.createServer(async (req, res) => {
 
       if (pathname === '/api/health') {
         sendJson(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
+        return;
+      }
+
+      // 结构银行与打分：直接读 crawler 的 SQLite（只读），不经过他的 HTTP 层
+      if (pathname.startsWith('/api/stats/')) {
+        if (!statsDbOk()) {
+          sendJson(res, 503, { error: 'hub_db_missing', hint: '没找到 crawler 的数据库，先启动一次 crawler 服务' });
+          return;
+        }
+        try {
+          const accountId = url.searchParams.get('accountId') ? Number(url.searchParams.get('accountId')) : undefined;
+          if (pathname === '/api/stats/overview') {
+            sendJson(res, 200, stats.overview());
+            return;
+          }
+          if (pathname === '/api/stats/structure-bank') {
+            sendJson(res, 200, stats.structureBank(accountId));
+            return;
+          }
+          if (pathname === '/api/stats/patterns') {
+            sendJson(res, 200, stats.patternBank(accountId));
+            return;
+          }
+          const m = pathname.match(/^\/api\/stats\/score\/(\d+)$/);
+          if (m) {
+            const r = stats.scoreItem(Number(m[1]));
+            if (!r) { sendJson(res, 404, { error: 'item_not_found' }); return; }
+            sendJson(res, 200, r);
+            return;
+          }
+          sendJson(res, 404, { error: 'unknown_stats_endpoint' });
+        } catch (err) {
+          sendJson(res, 500, { error: 'stats_failed', message: String(err && err.message || err) });
+        }
+        return;
+      }
+
+      // 采集/拆解数据转发：crawler 是独立服务（Fastify，默认 4780），
+      // 前端统一走我们自己的 /api/hub/*，token 只在本机服务里读一次，
+      // 不落到浏览器，也不影响 crawler 原有的鉴权。
+      if (pathname.startsWith('/api/hub/')) {
+        const target = pathname.replace('/api/hub', '');
+        const hubBase = process.env.HUB_BASE || 'http://127.0.0.1:4780';
+        const token = readHubToken();
+        if (!token) {
+          sendJson(res, 503, { error: 'hub_token_missing', hint: '先启动 crawler 服务（npm start），它会生成 access.json' });
+          return;
+        }
+        try {
+          const chunks = [];
+          for await (const chunk of req) chunks.push(chunk);
+          const body = chunks.length ? Buffer.concat(chunks) : undefined;
+          const upstream = await fetch(hubBase + target + (url.search || ''), {
+            method: req.method,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              ...(body ? { 'Content-Type': req.headers['content-type'] || 'application/json' } : {}),
+              // 视频拖动进度条要 Range，原样转发
+              ...(req.headers.range ? { Range: req.headers.range } : {}),
+            },
+            body: body && req.method !== 'GET' && req.method !== 'HEAD' ? body : undefined,
+          });
+
+          // 媒体文件（封面/视频）是二进制，必须按字节透传，
+          // 不能用 text()，否则图片和视频会变成乱码。
+          const headers = {};
+          for (const key of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag']) {
+            const v = upstream.headers.get(key);
+            if (v) headers[key] = v;
+          }
+          if (!headers['content-type']) headers['content-type'] = 'application/octet-stream';
+          const buf = Buffer.from(await upstream.arrayBuffer());
+          if (!headers['content-length']) headers['content-length'] = String(buf.length);
+          res.writeHead(upstream.status, headers);
+          res.end(buf);
+        } catch (err) {
+          sendJson(res, 502, { error: 'hub_unreachable', message: String(err && err.message || err) });
+        }
         return;
       }
 

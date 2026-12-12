@@ -94,4 +94,4 @@ export type Draft = {
 
 export type SkipReason = '撞题' | '不够热' | '做不动' | '不感兴趣';
 
-export type Page = 'today' | 'works' | 'drafts' | 'editor' | 'calendar' | 'settings' | 'studio';
+export type Page = 'today' | 'works' | 'analysis' | 'collection' | 'drafts' | 'editor' | 'calendar' | 'settings' | 'studio';
