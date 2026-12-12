@@ -91,6 +91,38 @@ export const getMonitoringPolicy = () => req('/monitoring/policy');
 export const getMediaCache = () => req('/media/cache');
 export const getAccessStatus = () => req('/access/status');
 
+/* ---------- 设置（写） ---------- */
+export type EndpointInput = {
+  id?: string;
+  name: string;
+  baseUrl: string;
+  apiKey?: string;
+  model: string;
+};
+
+/** 新增或更新模型端点；apiKey 不传表示保持原值 */
+export const saveEndpoint = (input: EndpointInput) =>
+  req('/llm/endpoints', { method: 'PUT', body: JSON.stringify(input) });
+
+export const deleteEndpoint = (id: string) =>
+  req(`/llm/endpoints/${id}`, { method: 'DELETE' });
+
+export const testEndpoint = (id: string) =>
+  req(`/llm/endpoints/${id}/test`, { method: 'POST', body: '{}' });
+
+/** 用途路由：每项是端点 id 或 null */
+export const saveLlmRoles = (roles: { light?: string | null; deep?: string | null; fallback?: string | null }) =>
+  req('/llm/roles', { method: 'PUT', body: JSON.stringify(roles) });
+
+export const saveAsrConfig = (input: {
+  whisperCpp?: { binaryPath?: string; modelPath?: string };
+  cloud?: { baseUrl?: string; apiKey?: string; model?: string };
+}) => req('/asr/config', { method: 'PUT', body: JSON.stringify(input) });
+
+export const saveMonitoringPolicy = (policy: {
+  windowDays?: number; defaultPerDay?: number; risingPerDay?: number; hotPerDay?: number;
+}) => req('/monitoring/policy', { method: 'PUT', body: JSON.stringify(policy) });
+
 /* ---------- 媒体地址（给 <img>/<video> 用，不是 JSON） ---------- */
 export const artifactUrl = (itemId: number, kind: string) => `/api/hub/api/media/artifact?itemId=${itemId}&kind=${kind}`;
 export const mediaFileUrl = (itemId: number) => `/api/hub/api/media/file?itemId=${itemId}`;
