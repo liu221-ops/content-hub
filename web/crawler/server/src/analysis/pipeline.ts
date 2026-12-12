@@ -14,6 +14,8 @@ import { runLocalFeatures } from './features';
 import { normalizeReport, normalizeSegments } from './normalize';
 import { attachSegmentStats, buildTimeline, buildSpeechStats } from './timeline';
 import { applyCommercialRules, promoSignals } from './commercial-rules';
+import { ruleChecks, modelChecks, selfTestCheck, summarize } from './validation';
+import { writeSegmentShots, attachShots } from './shots';
 
 const SEGMENT_LABELS = ['Hook', '痛点', '论证', '演示', '反转', 'CTA'] as const;
 
@@ -188,10 +190,67 @@ export async function analyzeItem(itemId: number, onProgress?: ProgressReporter)
   // 时间轴对齐表：把转写/切点/OCR/能量按结构段归位
   const timeline = buildTimeline(segments, transcript.segments, local.features, local.degraded);
   content.timeline = timeline;
+  // 结构分段本身也要进报告：界面的「结构分段与篇幅」读的是这个字段
+  content.segments = segments;
+
+  // 段落级画面：依据文稿与画面实测写「这段该配什么画面」
+  try {
+    const shots = await writeSegmentShots(itemId, segments, timeline.rows);
+    if (shots.length) content.segments = attachShots(segments, shots);
+  } catch {
+    // 画面写不出来不该让整条分析失败，分段照旧保留
+  }
   // 口播统计：时间码是真是估算、各说话人字数
   content.speech = buildSpeechStats(transcript.segments);
   // 商单：用词法信号收敛模型结论（模型单靠"只讲一个品牌"会过度判疑似）
   content.commercial = applyCommercialRules(content.commercial ?? null, promoSignals(transcript.segments));
+
+  // 逐层校验：规则项确定性计算，判断项一次模型调用
+  onProgress?.('validate', '逐层校验');
+  const ruleItems = ruleChecks(
+    transcript.segments,
+    segments,
+    timeline.durationSec ?? 0,
+  );
+  let modelItems = [];
+  try {
+    modelItems = await modelChecks(itemId, content.structure ?? '', content.summary ?? '', segments);
+  } catch (error) {
+    // 校验失败不该让整条分析失败，但必须如实记下来
+    modelItems = [{
+      id: 'model.failed',
+      group: '删改检查' as const,
+      status: 'skip' as const,
+      detail: `模型校验调用失败：${error instanceof Error ? error.message : String(error)}`,
+      evidence: [],
+    }];
+  }
+  const allItems = [...ruleItems, ...modelItems];
+
+  // 执行自检：拿篇幅最大的一块做换题试写（最值得检验的写法）
+  const biggest = [...segments].sort((a, b) => (b.chars ?? 0) - (a.chars ?? 0))[0];
+  if (biggest) {
+    try {
+      allItems.push(await selfTestCheck(itemId, biggest));
+    } catch (error) {
+      allItems.push({
+        id: 'selftest.failed',
+        group: '执行自检' as const,
+        status: 'skip' as const,
+        detail: `执行自检调用失败：${error instanceof Error ? error.message : String(error)}`,
+        evidence: [],
+      });
+    }
+  }
+  content.validation = {
+    checkedAt: new Date().toISOString(),
+    items: allItems,
+    summary: summarize(allItems),
+    method: {
+      rules: ruleItems.map((x) => x.id),
+      model: modelItems.filter((x) => x.id !== 'model.failed').map((x) => x.id),
+    },
+  };
 
   return insertAnalysisReport({
     itemId,

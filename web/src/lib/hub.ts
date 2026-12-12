@@ -77,6 +77,9 @@ export const getArtifacts = (id: number) => req(`/items/${id}/artifacts`);
 
 /* ---------- 拆解报告 ---------- */
 export const analyzeItem = (id: number) => req(`/items/${id}/analyze`, { method: 'POST', body: '{}' });
+/** 人工校订转写：edits 为 [{index, text}]，只改文本不动时间码 */
+export const patchTranscript = (reportId: number, edits: { index: number; text: string }[]) =>
+  req(`/reports/${reportId}/transcript`, { method: 'PATCH', body: JSON.stringify({ edits }) });
 export const listReports = (id: number) => req(`/items/${id}/reports`);
 export const getReport = (id: number) => req(`/reports/${id}`);
 export const listAnalysisRuns = () => req('/analysis/runs');
@@ -186,6 +189,13 @@ export type GenerationSummary = {
 export const listGenerations = () => reqLocal('/api/generations');
 export const getGeneration = (id: string) => reqLocal(`/api/generations/${encodeURIComponent(id)}`);
 export const deleteGeneration = (id: string) => reqLocal(`/api/generations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+/** 同条件重复生成对比 */
+export const repeatGeneration = (generationId: string, times = 2) => reqLocal('/api/generate/repeat', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ generationId, times }),
+});
 
 /* ---------- 反馈标注 ---------- */export type FeedbackItem = {
   id: string;

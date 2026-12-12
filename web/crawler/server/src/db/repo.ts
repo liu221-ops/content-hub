@@ -931,3 +931,33 @@ export function setSetting(key: string, value: string): void {
     .prepare('INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
     .run(key, value);
 }
+
+/** 人工校订转写文本：只改 text，不动时间码与分段结构 */
+export function updateReportTranscript(
+  reportId: number,
+  edits: { index: number; text: string }[],
+): { changed: number; transcript: unknown } | null {
+  const db = getDb();
+  const row = db.prepare('select transcript_json from analysis_report where id = ?').get(reportId) as
+    | { transcript_json: string }
+    | undefined;
+  if (!row) return null;
+  let tr: { segments?: { text: string }[]; text?: string; editedAt?: string; editedCount?: number };
+  try { tr = JSON.parse(row.transcript_json); } catch { return null; }
+  let changed = 0;
+  for (const e of edits) {
+    const seg = tr.segments?.[e.index];
+    if (!seg) continue;
+    const text = typeof e.text === 'string' ? e.text : null;
+    if (text === null || text === seg.text) continue;
+    seg.text = text;
+    changed++;
+  }
+  if (changed > 0) {
+    tr.editedAt = new Date().toISOString();
+    tr.editedCount = (tr.editedCount ?? 0) + changed;
+    tr.text = (tr.segments ?? []).map((s) => s.text).join('');
+    db.prepare('update analysis_report set transcript_json = ? where id = ?').run(JSON.stringify(tr), reportId);
+  }
+  return { changed, transcript: tr };
+}

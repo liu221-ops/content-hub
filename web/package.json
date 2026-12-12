@@ -13,7 +13,8 @@
     "verify:api": "node tools/verify-api.mjs",
     "verify:generate": "node tools/verify-generate.mjs",
     "verify:generations": "node tools/verify-generations.mjs",
-    "verify:pages": "node tools/verify-pages.mjs"
+    "verify:pages": "node tools/verify-pages.mjs",
+    "verify:repeat": "node tools/verify-repeat.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

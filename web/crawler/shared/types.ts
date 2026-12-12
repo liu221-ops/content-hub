@@ -170,6 +170,8 @@ export interface AnalysisSegment {
   ratio?: number;
   /** 本段对应的原始字幕文本，用于回查原话 */
   quote?: string;
+  /** 这段该配什么画面（拆解时依据文稿与画面实测写出） */
+  shot?: string;
 }
 
 /** 商单判定：无 / 疑似 / 待确认。结论必须带证据 */
@@ -217,6 +219,33 @@ export interface Timeline {
   rows: TimelineRow[];
 }
 
+/** 一条校验结论 */
+export interface ValidationItem {
+  id: string;
+  group: '素材校验' | '归位检查' | '合并检查' | '删改检查' | '换题检查' | '原文对应' | '改写比较' | '执行自检';
+  status: 'pass' | 'warn' | 'fail' | 'skip';
+  detail: string;
+  evidence: string[];
+}
+
+/** 画面类型归类结果 */
+export interface ScreenTypeReport {
+  dominant: string;
+  distribution: { type: string; count: number; share: number }[];
+  samples: { timeSec: number; type: string; note: string }[];
+  model: string;
+  checkedAt: string;
+}
+
+/** 逐层校验记录（讨论稿要求拆解单必须带） */
+export interface ValidationRecord {
+  checkedAt: string;
+  items: ValidationItem[];
+  summary: { pass: number; warn: number; fail: number; skip: number };
+  /** 哪些结论来自规则、哪些来自模型，便于判断可信度 */
+  method: { rules: string[]; model: string[] };
+}
+
 /** 口播统计：时间码是真是估算，以及不同说话人各说了多少字 */
 export interface SpeechStats {
   timing: 'exact' | 'estimated' | 'mixed';
@@ -241,10 +270,20 @@ export interface AnalysisReportContent {
   commercial?: CommercialVerdict | null;
   /** 可迁移性；缺失表示本次没产出 */
   transferability?: Transferability | null;
+  /**
+   * 结构分段（含每段字数、占比、原话）。
+   * 之前只在内存里算出来喂给时间轴，没往报告里写，导致界面的
+   * 「结构分段与篇幅」一直是空的——这里补上，报告才是完整拆解单。
+   */
+  segments?: AnalysisSegment[] | null;
   /** 时间轴对齐表 */
   timeline?: Timeline | null;
   /** 口播统计（时间码精度、说话人字数分布） */
   speech?: SpeechStats | null;
+  /** 逐层校验记录 */
+  validation?: ValidationRecord | null;
+  /** 画面类型归类 */
+  screenTypes?: ScreenTypeReport | null;
 }
 
 export interface FeatureDegradation {

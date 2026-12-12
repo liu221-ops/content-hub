@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   generateScript, listFeedback, addFeedback, listGenerations, getGeneration, deleteGeneration,
+  repeatGeneration,
   type FeedbackItem, type GenerationSummary,
 } from '../lib/hub';
 
@@ -57,6 +58,30 @@ export function Generator() {
   const [history, setHistory] = useState<GenerationSummary[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
 
+  // 同条件重复生成对比
+  type RepeatResult = {
+    cardTitle: string;
+    runs: { run: number; totalChars: number; blocks: number; verdict: string | null; issueCount: number }[];
+    totalIssues: number;
+    recurring: { dimension: string; problem: string; count: number; runs: number[] }[];
+  };
+  const [repeat, setRepeat] = useState<RepeatResult | null>(null);
+  const [repeatBusy, setRepeatBusy] = useState(false);
+
+  const runRepeat = async () => {
+    if (!result?.id) return;
+    setRepeatBusy(true);
+    setError(null);
+    setRepeat(null);
+    try {
+      const r = await repeatGeneration(result.id, 2) as RepeatResult;
+      setRepeat(r);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '重复生成失败');
+    } finally {
+      setRepeatBusy(false);
+    }
+  };
   const loadHistory = async () => {
     try {
       const r = await listGenerations() as { items: GenerationSummary[] };
@@ -78,8 +103,7 @@ export function Generator() {
     }
   };
 
-  const removeHistory = async (id: string) => {
-    if (!window.confirm('删除这次生成记录？已写的标注会保留。')) return;
+  const removeHistory = async (id: string) => {    if (!window.confirm('删除这次生成记录？已写的标注会保留。')) return;
     try {
       await deleteGeneration(id);
       await loadHistory();
@@ -196,8 +220,48 @@ export function Generator() {
           <button type="button" className="btn-secondary" onClick={() => { setHistoryOpen((v) => !v); void loadHistory(); }}>
             历史生成{history.length ? `（${history.length}）` : ''}
           </button>
+          <button type="button" className="btn-secondary" disabled={repeatBusy || !result?.id} onClick={() => void runRepeat()}>
+            {repeatBusy ? '重复生成中…（约 90 秒）' : '同条件再跑 2 次'}
+          </button>
           {error && <span className="text-[12px] text-red-600">{error}</span>}
         </div>
+
+        {repeat && (
+          <div className="rounded-md border border-line bg-white p-2.5">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h3 className="text-[12.5px] font-medium">重复生成对比</h3>
+              <span className="text-[11px] text-muted">
+                {repeat.cardTitle} · 共 {repeat.runs.length} 轮 · 累计 {repeat.totalIssues} 条问题
+              </span>
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-2 text-[11.5px]">
+              {repeat.runs.map((r) => (
+                <span key={r.run} className="rounded border border-line px-1.5 py-0.5 text-muted">
+                  第 {r.run} 轮 {r.totalChars} 字 · 问题 {r.issueCount}
+                </span>
+              ))}
+            </div>
+            {repeat.recurring.length === 0 ? (
+              <p className="mt-2 text-[12px] text-emerald-700">没有反复出现的问题，说明这套约束下结果比较稳定。</p>
+            ) : (
+              <>
+                <p className="mt-2 text-[11.5px] text-muted">反复出现的问题（值得改方法卡的是这些）：</p>
+                <ul className="mt-1 space-y-1.5">
+                  {repeat.recurring.map((g, i) => (
+                    <li key={i} className="rounded border border-line/70 p-2 text-[12px]">
+                      <div className="flex flex-wrap items-baseline gap-1.5">
+                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10.5px] text-amber-700">×{g.count} 轮</span>
+                        <span className="rounded bg-[#f4f6f9] px-1.5 py-0.5 text-[10.5px] text-muted">{g.dimension}</span>
+                        <span className="text-[10.5px] text-muted">第 {g.runs.join('、')} 轮</span>
+                      </div>
+                      <p className="mt-1 leading-5 text-ink/85">{g.problem}</p>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
 
         {historyOpen && (
           <div className="rounded-md border border-line bg-[#fafafa] p-2">

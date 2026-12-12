@@ -13,7 +13,7 @@ import { llmPath } from './datadir.mjs';
 import { readMethodCards } from './method-cards.mjs';
 import { constraintsForCard } from './feedback.mjs';
 
-function loadLlm() {
+export function loadLlm() {
   try {
     const j = JSON.parse(fs.readFileSync(llmPath(), 'utf8').replace(/^\uFEFF/, ''));
     const eps = Array.isArray(j.endpoints) ? j.endpoints : [];
@@ -107,13 +107,20 @@ async function matchCards(cfg, setting, cards, want = 3) {
     ratios: c.blockWritings.map((b) => `${b.label}${Math.round(b.medianRatio * 100)}%`).join(' '),
     samples: c.sampleCount,
     status: c.checkStatus,
+    // 适用标签与条件：讨论稿要求先按话题标签检索，再判表达任务与素材条件
+    tags: Array.isArray(c.topicTags) ? c.topicTags : [],
+    task: c.expressionTask ?? null,
+    conditions: Array.isArray(c.conditions) ? c.conditions : [],
   }));
 
   const system = `你是短视频策划。给定内容设定与一批方法卡，挑出最适合的 ${want} 张。
-判断依据：话题类型是否接近、表达任务是否一致（教会做法 / 展示一次经历 / 解释原理）、
-样本数与检验等级是否够用。不要只看分数。
-只输出 JSON：
-{"picks":[{"index":0,"reason":"为什么适合这个设定"}]}`;
+判断顺序：
+1. 先看适用标签（tags）与本次话题类型是否接近；
+2. 再看表达任务（task）是否一致：教会做法 / 展示经历 / 解释原理；
+3. 再看使用条件（conditions）与本次素材是否满足；
+4. 最后看样本数与检验等级。
+不要只看分数。只输出 JSON：
+{"picks":[{"index":0,"reason":"为什么适合这个设定（要提到标签或条件）"}]}`;
 
   const user = [
     `内容设定：类型=${setting.topicType}，受众=${setting.audience}，核心问题=${setting.coreProblem}，交付=${setting.deliverable}`,
@@ -226,6 +233,103 @@ async function reviewScript(cfg, setting, card, script) {
   return {
     verdict: parsed.verdict === '可用' ? '可用' : '需修改',
     issues,
+  };
+}
+
+/* ---------- 同条件重复生成对比 ---------- */
+// 讨论稿的「持续校准」：固定同一份内容设定、结构、篇幅要求和板块写法，重复生成，
+// 用相同标准检查。措辞变化而任务完成的可以保留；反复出现的问题才值得改方法卡。
+async function clusterIssues(cfg, issues, maxRun) {
+  if (!issues.length) return [];
+  const lines = issues.map((x, i) => `${i + 1}. [第${x.run}轮][${x.dimension}] ${x.problem}`).join('\n');
+  const system = `下面是把同一份脚本要求重复生成几次后，审稿每轮给出的问题清单。
+请挑出「反复出现」的问题：不同轮次里说的是同一件事（即使措辞不同）算一个。
+只列出现在 2 个及以上轮次的；只出现在一轮里的不算反复。
+
+注意区分两件事：
+  count = 出现在几个不同轮次（不是问题条数）
+  runs  = 具体是哪几轮，用给出的「第N轮」里的 N
+轮次范围是 0 到 ${maxRun}，不要编造不存在的轮次编号。
+
+只输出 JSON：
+{"groups":[{"dimension":"结构/篇幅等","problem":"归并后的一句话","count":2,"runs":[0,2]}]}`;
+  const user = `问题清单：\n${lines}`;
+  const parsed = extractJson(await chat(cfg, system, user));
+  const groups = Array.isArray(parsed?.groups) ? parsed.groups : [];
+  return groups
+    .map((g) => {
+      const runs = Array.isArray(g.runs)
+        ? [...new Set(g.runs.map(Number).filter((n) => Number.isFinite(n) && n >= 0 && n <= maxRun))].sort((a, b) => a - b)
+        : [];
+      return {
+        dimension: String(g.dimension ?? '').trim(),
+        problem: String(g.problem ?? '').trim(),
+        // 轮次数以真实出现的轮次为准，模型给的 count 只作参考
+        count: runs.length || Number(g.count) || 0,
+        runs,
+      };
+    })
+    .filter((g) => g.problem && g.count >= 2)
+    .sort((a, b) => b.count - a.count);
+}
+
+export async function repeatGeneration(gen, times = 2) {
+  const cfg = loadLlm();
+  if (!cfg) throw new Error('no_llm_config');
+
+  const stored = readMethodCards();
+  if (!stored?.cards?.length) throw new Error('method_library_empty');
+
+  const target = (gen.candidates ?? []).find((c) => c.cardId && c.script);
+  if (!target) throw new Error('no_candidate_to_repeat');
+  const card = stored.cards.find((c) => c.id === target.cardId);
+  if (!card) throw new Error('card_not_found');
+
+  const setting = gen.setting ?? {};
+  const input = {
+    topic: gen.input?.topic ?? '',
+    lengthWords: gen.input?.lengthWords ?? 600,
+  };
+
+  const runs = [];
+  const allIssues = [];
+
+  // 第 0 轮：原稿已有的核查结论，作为基线
+  for (const issue of target.review?.issues ?? []) {
+    allIssues.push({ ...issue, run: 0 });
+  }
+  runs.push({
+    run: 0,
+    totalChars: target.script.totalChars,
+    blocks: target.script.blocks.length,
+    verdict: target.review?.verdict ?? null,
+    issueCount: target.review?.issues?.length ?? 0,
+  });
+
+  for (let i = 1; i <= times; i++) {
+    const script = await writeScript(cfg, setting, card, input);
+    const review = await reviewScript(cfg, setting, card, script);
+    runs.push({
+      run: i,
+      totalChars: script.totalChars,
+      blocks: script.blocks.length,
+      verdict: review.verdict,
+      issueCount: review.issues.length,
+    });
+    for (const issue of review.issues) allIssues.push({ ...issue, run: i });
+  }
+
+  const recurring = await clusterIssues(cfg, allIssues, times);
+
+  return {
+    cardId: card.id,
+    cardTitle: card.title,
+    times: times + 0,
+    runs,
+    totalIssues: allIssues.length,
+    recurring,
+    issues: allIssues,
+    generatedAt: new Date().toISOString(),
   };
 }
 
