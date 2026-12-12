@@ -1,62 +1,104 @@
 import { useEffect, useState } from 'react';
 import { listItems, listReports, analyzeItem, hubHealth, artifactUrl } from '../lib/hub';
 
+/* 字段名与 crawler 返回保持一致（camelCase） */
+type Metrics = { like?: number | null; comment?: number | null; collect?: number | null; share?: number | null };
+
 type HubItem = {
   id: number;
   platform: string;
-  platform_id: string;
+  platformId: string;
+  accountName: string;
   title: string;
   url: string;
-  published_at: string | null;
-  is_top: boolean;
-  lifecycle: string | null;
-  cache_state: string | null;
-  analysis_state: string | null;
-  monitor_state?: string | null;
+  publishedAt: string | null;
+  isTop: boolean;
+  isHot?: boolean;
+  lifecycle?: string | null;
+  cacheState?: string | null;
+  analysisState?: string | null;
+  metrics?: Metrics | null;
 };
 
 type HubItemPage = { items: HubItem[]; total: number };
 
-type Report = {
+type Segment = { label: string; start: number; end: number; note?: string };
+
+type ReportBody = {
+  summary?: string;
+  structure?: string;
+  hooks?: string[];
+  reversals?: string[];
+  cta?: string;
+  reusablePatterns?: string[];
+  adaptationSuggestions?: string[];
+  risks?: string[];
+};
+
+type AnalysisReport = {
   id: number;
-  item_id: number;
+  itemId: number;
   version: number;
   layers: string;
   status: string;
-  report_json?: string;
-  segments_json?: string;
+  createdAt: string;
+  segments?: Segment[];
+  report?: ReportBody;
+  degraded?: unknown[];
 };
 
-const STATE_LABEL: Record<string, string> = {
-  cached: '已下载',
-  failed: '下载失败',
-  none: '未下载',
-  downloading: '下载中',
-  queued: '排队中',
+type ReportsResponse = { reports: AnalysisReport[]; latest: AnalysisReport | null };
+
+const CACHE_LABEL: Record<string, string> = {
+  cached: '已下载', downloading: '下载中', queued: '排队中', failed: '下载失败', none: '未下载',
+};
+const ANALYSIS_LABEL: Record<string, string> = {
+  done: '已拆解', running: '拆解中', queued: '排队中', failed: '失败', none: '未拆解',
 };
 
-function Badge({ children, tone = 'gray' }: { children: React.ReactNode; tone?: 'gray' | 'green' | 'red' | 'blue' }) {
+function Badge({ children, tone = 'gray' }: { children: React.ReactNode; tone?: 'gray' | 'green' | 'red' | 'blue' | 'amber' }) {
   const cls = {
     gray: 'border-line bg-[#f4f6f9] text-muted',
     green: 'border-emerald-200 bg-emerald-50 text-emerald-700',
     red: 'border-red-200 bg-red-50 text-red-600',
+    amber: 'border-amber-200 bg-amber-50 text-amber-700',
     blue: 'border-brand/30 bg-brand/10 text-brand',
   }[tone];
   return <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] ${cls}`}>{children}</span>;
+}
+
+const num = (n?: number | null) => (n == null ? '—' : n >= 10000 ? `${(n / 10000).toFixed(1)}w` : String(n));
+
+/** 段落：标题 + 条目列表；空内容不渲染 */
+function Block({ title, tone, items, text }: { title: string; tone?: 'amber'; items?: string[]; text?: string }) {
+  const hasItems = Array.isArray(items) && items.length > 0;
+  if (!hasItems && !text) return null;
+  return (
+    <section>
+      <h3 className={`text-[13px] font-medium ${tone === 'amber' ? 'text-amber-700' : ''}`}>{title}</h3>
+      {text && <p className="mt-1 text-[12.5px] leading-6 text-ink/85">{text}</p>}
+      {hasItems && (
+        <ul className="mt-1 list-disc space-y-1 pl-4 text-[12.5px] leading-6 text-ink/85">
+          {items!.map((t, i) => <li key={i}>{t}</li>)}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 export function Analysis() {
   const [online, setOnline] = useState<boolean | null>(null);
   const [items, setItems] = useState<HubItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [filter, setFilter] = useState<'all' | 'analyzed' | 'downloaded'>('all');
+  const [filter, setFilter] = useState<'all' | 'analyzed' | 'hot'>('all');
   const [keyword, setKeyword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [active, setActive] = useState<HubItem | null>(null);
-  const [reports, setReports] = useState<Report[]>([]);
+  const [report, setReport] = useState<AnalysisReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
+  const [analyzing, setAnalyzing] = useState<number | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -65,15 +107,13 @@ export function Analysis() {
       const h = await hubHealth();
       setOnline(Boolean(h));
       if (!h) { setItems([]); setTotal(0); return; }
-      const params: Record<string, string | number> = { limit: 60 };
+      const params: Record<string, string | number> = { limit: 100, sort: 'heat' };
       if (filter === 'analyzed') params.analyzed = '1';
+      if (filter === 'hot') params.hot = '1';
       if (keyword.trim()) params.q = keyword.trim();
-      if (filter === 'downloaded') params.monitor = 'all';
       const page = await listItems(params) as HubItemPage;
-      let list = page.items ?? [];
-      if (filter === 'downloaded') list = list.filter(i => i.cache_state === 'cached');
-      setItems(list);
-      setTotal(page.total ?? list.length);
+      setItems(page.items ?? []);
+      setTotal(page.total ?? (page.items ?? []).length);
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
     } finally {
@@ -85,23 +125,32 @@ export function Analysis() {
 
   const openDetail = async (item: HubItem) => {
     setActive(item);
-    setReports([]);
+    setReport(null);
     setReportLoading(true);
     try {
-      const list = await listReports(item.id) as Report[];
-      setReports(list ?? []);
+      const data = await listReports(item.id) as ReportsResponse;
+      setReport(data?.latest ?? null);
     } catch {
-      setReports([]);
+      setReport(null);
     } finally {
       setReportLoading(false);
     }
   };
 
-  const latest = reports[0];
-  let reportContent: Record<string, unknown> | null = null;
-  let segments: { label: string; start: number; end: number; note?: string }[] = [];
-  if (latest?.report_json) { try { reportContent = JSON.parse(latest.report_json); } catch { } }
-  if (latest?.segments_json) { try { segments = JSON.parse(latest.segments_json); } catch { } }
+  const triggerAnalyze = async (item: HubItem) => {
+    setAnalyzing(item.id);
+    try {
+      await analyzeItem(item.id);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '触发失败');
+    } finally {
+      setAnalyzing(null);
+    }
+  };
+
+  const body = report?.report;
+  const segments = report?.segments ?? [];
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
@@ -126,27 +175,22 @@ export function Analysis() {
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {([['all', '全部'], ['analyzed', '已拆解'], ['downloaded', '已下载']] as const).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setFilter(k)}
-            className={filter === k ? 'btn-primary' : 'btn-secondary'}
-          >{label}</button>
+        {([['all', '全部'], ['analyzed', '已拆解'], ['hot', '热门']] as const).map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setFilter(k)} className={filter === k ? 'btn-primary' : 'btn-secondary'}>{label}</button>
         ))}
-        <span className="ml-1 text-[12px] text-muted">
-          {loading ? '加载中…' : `共 ${total} 条，当前显示 ${items.length} 条`}
-        </span>
+        <span className="ml-1 text-[12px] text-muted">{loading ? '加载中…' : `共 ${total} 条，当前显示 ${items.length} 条`}</span>
       </div>
 
       {error && <div className="section-panel text-[12.5px] text-red-600">{error}</div>}
 
       <div className="section-panel overflow-x-auto p-0">
-        <table className="w-full min-w-[720px] border-collapse text-[12.5px]">
+        <table className="w-full min-w-[880px] border-collapse text-[12.5px]">
           <thead>
             <tr className="border-b border-line text-left text-muted">
               <th className="px-3 py-2 font-medium">标题</th>
-              <th className="px-3 py-2 font-medium">发布时间</th>
+              <th className="px-3 py-2 font-medium">账号</th>
+              <th className="px-3 py-2 font-medium">发布</th>
+              <th className="px-3 py-2 font-medium">点赞</th>
               <th className="px-3 py-2 font-medium">下载</th>
               <th className="px-3 py-2 font-medium">拆解</th>
               <th className="px-3 py-2 font-medium">操作</th>
@@ -155,22 +199,26 @@ export function Analysis() {
           <tbody>
             {items.map((item) => (
               <tr key={item.id} className="border-b border-line/60 last:border-0 hover:bg-[#fafbfc]">
-                <td className="max-w-[380px] px-3 py-2">
+                <td className="max-w-[320px] px-3 py-2">
                   <div className="truncate" title={item.title}>{item.title || '(无标题)'}</div>
-                  {item.is_top && <Badge tone="blue">置顶</Badge>}
+                  <div className="mt-0.5 flex flex-wrap gap-1">
+                    {item.isTop && <Badge tone="blue">置顶</Badge>}
+                    {item.isHot && <Badge tone="amber">热门</Badge>}
+                    {item.lifecycle && <Badge>{item.lifecycle}</Badge>}
+                  </div>
                 </td>
-                <td className="px-3 py-2 text-muted">{item.published_at ? item.published_at.slice(0, 10) : '—'}</td>
+                <td className="px-3 py-2 text-muted">{item.accountName || '—'}</td>
+                <td className="px-3 py-2 text-muted">{item.publishedAt ? String(item.publishedAt).slice(0, 10) : '—'}</td>
+                <td className="px-3 py-2 tabular-nums">{num(item.metrics?.like)}</td>
                 <td className="px-3 py-2">
-                  {item.cache_state === 'cached'
-                    ? <Badge tone="green">已下载</Badge>
-                    : <Badge tone={item.cache_state === 'failed' ? 'red' : 'gray'}>{STATE_LABEL[item.cache_state || 'none'] || item.cache_state || '—'}</Badge>}
+                  <Badge tone={item.cacheState === 'cached' ? 'green' : item.cacheState === 'failed' ? 'red' : 'gray'}>
+                    {CACHE_LABEL[item.cacheState || 'none'] || item.cacheState}
+                  </Badge>
                 </td>
                 <td className="px-3 py-2">
-                  {item.analysis_state === 'done'
-                    ? <Badge tone="green">已拆解</Badge>
-                    : item.analysis_state === 'failed'
-                      ? <Badge tone="red">失败</Badge>
-                      : <Badge>{item.analysis_state === 'queued' ? '排队中' : '未拆解'}</Badge>}
+                  <Badge tone={item.analysisState === 'done' ? 'green' : item.analysisState === 'failed' ? 'red' : 'gray'}>
+                    {ANALYSIS_LABEL[item.analysisState || 'none'] || item.analysisState}
+                  </Badge>
                 </td>
                 <td className="px-3 py-2">
                   <div className="flex gap-1.5">
@@ -178,15 +226,17 @@ export function Analysis() {
                     <button
                       type="button"
                       className="btn-secondary"
-                      onClick={async () => { try { await analyzeItem(item.id); await load(); } catch (e) { setError(e instanceof Error ? e.message : '触发失败'); } }}
-                    >拆解</button>
+                      disabled={analyzing === item.id || item.cacheState !== 'cached'}
+                      title={item.cacheState !== 'cached' ? '需要先下载视频' : '发起拆解'}
+                      onClick={() => void triggerAnalyze(item)}
+                    >{analyzing === item.id ? '触发中' : '拆解'}</button>
                   </div>
                 </td>
               </tr>
             ))}
             {!items.length && !loading && (
-              <tr><td colSpan={5} className="px-3 py-8 text-center text-muted">
-                {online === false ? 'crawler 服务未启动' : '没有数据，先去「抓取管理」加一个账号'}
+              <tr><td colSpan={7} className="px-3 py-8 text-center text-muted">
+                {online === false ? 'crawler 服务未启动' : '没有数据'}
               </td></tr>
             )}
           </tbody>
@@ -195,77 +245,66 @@ export function Analysis() {
 
       {active && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={() => setActive(null)}>
-          <div className="h-full w-full max-w-[560px] overflow-y-auto bg-white p-5" onClick={(e) => e.stopPropagation()}>
+          <div className="h-full w-full max-w-[600px] overflow-y-auto bg-white p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-[15px] font-semibold leading-6">{active.title}</h2>
-              <button type="button" className="btn-secondary" onClick={() => setActive(null)}>关闭</button>
+              <button type="button" className="btn-secondary shrink-0" onClick={() => setActive(null)}>关闭</button>
             </div>
-            <div className="mt-2 flex flex-wrap gap-2 text-[11.5px] text-muted">
-              <span>{active.platform} · {active.platform_id}</span>
-              {active.published_at && <span>发布 {active.published_at.slice(0, 10)}</span>}
-              {latest && <Badge tone="blue">{latest.layers}</Badge>}
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-muted">
+              <span>{active.accountName}</span>
+              <span>赞 {num(active.metrics?.like)} / 评 {num(active.metrics?.comment)} / 藏 {num(active.metrics?.collect)}</span>
+              {report && <Badge tone="blue">{report.layers}</Badge>}
             </div>
 
-            {active.cache_state === 'cached' && (
-              <img src={artifactUrl(active.id, 'cover')} alt="封面" className="mt-3 w-full rounded border border-line" />
+            {active.cacheState === 'cached' && (
+              <img
+                src={artifactUrl(active.id, 'cover')}
+                alt="封面"
+                className="mt-3 w-full rounded border border-line"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+              />
             )}
 
             {reportLoading && <p className="mt-4 text-[12.5px] text-muted">读取报告…</p>}
 
-            {!reportLoading && !latest && (
-              <p className="mt-4 text-[12.5px] text-muted">这条还没有拆解报告。点列表里的「拆解」触发。</p>
+            {!reportLoading && !report && (
+              <div className="mt-4 text-[12.5px] text-muted">
+                这条还没有拆解报告。
+                {active.cacheState !== 'cached' && <span className="ml-1 text-amber-700">（需要先下载视频）</span>}
+              </div>
             )}
 
-            {latest && (
-              <div className="mt-4 space-y-3">
-                {typeof reportContent?.summary === 'string' && (
-                  <div>
-                    <h3 className="text-[13px] font-medium">一句话结论</h3>
-                    <p className="mt-1 text-[12.5px] leading-6 text-ink/85">{reportContent.summary}</p>
-                  </div>
-                )}
+            {!reportLoading && report && (
+              <div className="mt-4 space-y-4">
+                <Block title="一句话结论" text={body?.summary} />
+                <Block title="结构脉络" text={body?.structure} />
 
                 {segments.length > 0 && (
-                  <div>
+                  <section>
                     <h3 className="text-[13px] font-medium">结构分段</h3>
-                    <ul className="mt-1 space-y-1">
+                    <ul className="mt-1.5 space-y-1.5">
                       {segments.map((s, i) => (
-                        <li key={i} className="flex gap-2 text-[12.5px]">
-                          <span className="w-[76px] shrink-0 text-muted">{Math.round(s.start)}–{Math.round(s.end)}s</span>
+                        <li key={i} className="flex flex-wrap items-baseline gap-2 text-[12.5px]">
+                          <span className="w-[72px] shrink-0 tabular-nums text-muted">{Math.round(s.start)}–{Math.round(s.end)}s</span>
                           <Badge tone="blue">{s.label}</Badge>
-                          <span className="text-ink/80">{s.note}</span>
+                          <span className="min-w-0 flex-1 text-ink/80">{s.note}</span>
                         </li>
                       ))}
                     </ul>
-                  </div>
+                  </section>
                 )}
 
-                {Array.isArray(reportContent?.hooks) && (reportContent!.hooks as string[]).length > 0 && (
-                  <div>
-                    <h3 className="text-[13px] font-medium">开头钩子</h3>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[12.5px] leading-6 text-ink/85">
-                      {(reportContent!.hooks as string[]).map((h, i) => <li key={i}>{h}</li>)}
-                    </ul>
-                  </div>
-                )}
+                <Block title="开头钩子" items={body?.hooks} />
+                <Block title="反转点" items={body?.reversals} />
+                <Block title="收尾与引导" text={body?.cta} />
+                <Block title="可复用套路" items={body?.reusablePatterns} />
+                <Block title="换选题怎么用" items={body?.adaptationSuggestions} />
+                <Block title="待复核" tone="amber" items={body?.risks} />
 
-                {Array.isArray(reportContent?.reusablePatterns) && (reportContent!.reusablePatterns as string[]).length > 0 && (
-                  <div>
-                    <h3 className="text-[13px] font-medium">可复用套路</h3>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[12.5px] leading-6 text-ink/85">
-                      {(reportContent!.reusablePatterns as string[]).map((h, i) => <li key={i}>{h}</li>)}
-                    </ul>
-                  </div>
-                )}
-
-                {Array.isArray(reportContent?.risks) && (reportContent!.risks as string[]).length > 0 && (
-                  <div>
-                    <h3 className="text-[13px] font-medium text-amber-700">待复核</h3>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[12.5px] leading-6 text-ink/80">
-                      {(reportContent!.risks as string[]).map((h, i) => <li key={i}>{h}</li>)}
-                    </ul>
-                  </div>
-                )}
+                <p className="pt-1 text-[11.5px] text-muted">
+                  {report.layers} · v{report.version} · {report.status}
+                  {report.degraded?.length ? ` · 降级 ${report.degraded.length} 项` : ''}
+                </p>
               </div>
             )}
           </div>
