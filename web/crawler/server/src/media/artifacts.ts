@@ -75,17 +75,27 @@ export async function extractArtifacts(itemId: number): Promise<ArtifactRow[]> {
   const coverPath = path.join(dir, 'cover.jpg');
   const clipPath = path.join(dir, 'first10s.mp4');
 
-  const cover = await runFfmpeg(ffmpeg.path, [
+  // 抽封面。
+  // -update 1：单帧输出到固定文件名时必须加，否则 image2 会抱怨缺少序列模式。
+  // 重试：下载刚结束就抽帧时文件可能还没完全落盘，第一次会失败（Conversion failed）。
+  const coverArgs = [
     '-y',
     '-hide_banner',
     '-i',
     item.media_path,
     '-frames:v',
     '1',
+    '-update',
+    '1',
     '-q:v',
     '3',
     coverPath,
-  ]);
+  ];
+  let cover = await runFfmpeg(ffmpeg.path, coverArgs);
+  for (let attempt = 0; attempt < 3 && cover.code !== 0; attempt++) {
+    await new Promise((r) => setTimeout(r, 1200));
+    cover = await runFfmpeg(ffmpeg.path, coverArgs);
+  }
   if (cover.code !== 0) throw new Error(`cover_failed: ${cover.stderr.slice(-200)}`);
 
   const clip = await runFfmpeg(ffmpeg.path, [
