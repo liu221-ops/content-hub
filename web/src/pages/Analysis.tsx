@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   listItems, listReports, analyzeItem, hubHealth, artifactUrl, previewUrl,
   listAccounts, addManualItem, getMediaCache, saveMediaQuota, clearMediaCache,
+  listFeedback, addFeedback, type FeedbackItem,
 } from '../lib/hub';
 import { StructureBank, useScore } from './StructureBank';
 import type { Template } from '../types';
@@ -182,6 +183,28 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
   const [active, setActive] = useState<HubItem | null>(null);
   const [report, setReport] = useState<AnalysisReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
+
+  // 报告分段标注
+  const [reportFeedback, setReportFeedback] = useState<Record<number, FeedbackItem[]>>({});
+  const [annotatingSeg, setAnnotatingSeg] = useState<string | null>(null);
+  const [segText, setSegText] = useState('');
+  const [segVerdict, setSegVerdict] = useState<'好' | '不好' | '待改'>('不好');
+  const [segBusy, setSegBusy] = useState(false);
+
+  // 打开某条时载入它的标注
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await listFeedback({ targetId: String(active.id) }) as { items: FeedbackItem[] };
+        if (!cancelled) {
+          setReportFeedback((prev) => ({ ...prev, [active.id]: (r.items ?? []).filter((x) => x.targetType === 'report') }));
+        }
+      } catch { /* 没标注就算了 */ }
+    })();
+    return () => { cancelled = true; };
+  }, [active]);
   const [playing, setPlaying] = useState<HubItem | null>(null);
   const [drawerTab, setDrawerTab] = useState<'report' | 'timeline' | 'raw'>('report');
 
@@ -668,22 +691,91 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                         <section>
                           <h3 className="text-[13px] font-medium">结构分段与篇幅</h3>
                           <ul className="mt-1.5 space-y-2">
-                            {segments.map((s, i) => (
-                              <li key={i} className="rounded-md border border-line/70 p-2">
-                                <div className="flex flex-wrap items-baseline gap-2 text-[12.5px]">
-                                  <span className="w-[70px] shrink-0 tabular-nums text-muted">{s.start.toFixed(1)}–{s.end.toFixed(1)}s</span>
-                                  <Badge tone="blue">{s.label}</Badge>
-                                  {s.chars != null && <span className="tabular-nums text-ink">{s.chars} 字</span>}
-                                  {s.ratio != null && <span className="tabular-nums text-muted">{(s.ratio * 100).toFixed(1)}%</span>}
-                                </div>
-                                {s.note && <p className="mt-1 text-[12px] leading-5 text-ink/80">{s.note}</p>}
-                                {s.quote && (
-                                  <p className="mt-1 border-l-2 border-line pl-2 text-[11.5px] leading-5 text-muted">
-                                    原话：{s.quote.slice(0, 120)}
-                                  </p>
-                                )}
-                              </li>
-                            ))}
+                            {segments.map((s, i) => {
+                              const key = `${active.id}::${s.label}::${i}`;
+                              const notes = (reportFeedback[active.id] ?? []).filter((f) => f.blockLabel === key.split('::').slice(1).join('::'));
+                              return (
+                                <li key={i} className="rounded-md border border-line/70 p-2">
+                                  <div className="flex flex-wrap items-baseline gap-2 text-[12.5px]">
+                                    <span className="w-[70px] shrink-0 tabular-nums text-muted">{s.start.toFixed(1)}–{s.end.toFixed(1)}s</span>
+                                    <Badge tone="blue">{s.label}</Badge>
+                                    {s.chars != null && <span className="tabular-nums text-ink">{s.chars} 字</span>}
+                                    {s.ratio != null && <span className="tabular-nums text-muted">{(s.ratio * 100).toFixed(1)}%</span>}
+                                    <button
+                                      type="button"
+                                      className="ml-auto text-[11.5px] text-brand hover:underline"
+                                      onClick={() => {
+                                        setAnnotatingSeg(annotatingSeg === key ? null : key);
+                                        setSegText('');
+                                        setSegVerdict('不好');
+                                      }}
+                                    >{annotatingSeg === key ? '取消' : '标注'}</button>
+                                  </div>
+                                  {s.note && <p className="mt-1 text-[12px] leading-5 text-ink/80">{s.note}</p>}
+                                  {s.quote && (
+                                    <p className="mt-1 border-l-2 border-line pl-2 text-[11.5px] leading-5 text-muted">
+                                      原话：{s.quote.slice(0, 120)}
+                                    </p>
+                                  )}
+
+                                  {notes.map((f) => (
+                                    <div key={f.id} className="mt-1.5 rounded border border-line/70 bg-[#fafafa] px-2 py-1 text-[11.5px]">
+                                      <span className={`mr-1.5 rounded px-1 py-0.5 text-[10.5px] ${
+                                        f.verdict === '好' ? 'bg-emerald-50 text-emerald-700'
+                                          : f.verdict === '不好' ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-700'
+                                      }`}>{f.verdict}</span>
+                                      <span className="text-ink/80">{f.comment}</span>
+                                    </div>
+                                  ))}
+
+                                  {annotatingSeg === key && (
+                                    <div className="mt-1.5 rounded border border-brand/40 bg-brand/[0.03] p-2">
+                                      <div className="flex items-center gap-1.5">
+                                        {(['好', '不好', '待改'] as const).map((v) => (
+                                          <button key={v} type="button" onClick={() => setSegVerdict(v)}
+                                            className={`rounded border px-2 py-0.5 text-[11px] ${segVerdict === v ? 'border-brand bg-brand text-white' : 'border-line bg-white text-muted'}`}>
+                                            {v}
+                                          </button>
+                                        ))}
+                                      </div>
+                                      <textarea
+                                        value={segText}
+                                        onChange={(e) => setSegText(e.target.value)}
+                                        rows={2}
+                                        placeholder="这段分析哪里准 / 哪里不准，应该怎么改"
+                                        className="mt-1.5 w-full rounded border border-line bg-white px-2 py-1.5 text-[12px] leading-5 outline-none focus:border-brand"
+                                      />
+                                      <div className="mt-1 flex items-center gap-2">
+                                        <button
+                                          type="button"
+                                          className="btn-primary"
+                                          disabled={segBusy || !segText.trim()}
+                                          onClick={async () => {
+                                            setSegBusy(true);
+                                            try {
+                                              const item = await addFeedback({
+                                                targetType: 'report',
+                                                targetId: String(active.id),
+                                                cardId: null,
+                                                blockLabel: key.split('::').slice(1).join('::'),
+                                                verdict: segVerdict,
+                                                comment: segText.trim(),
+                                              }) as FeedbackItem;
+                                              setReportFeedback((prev) => ({ ...prev, [active.id]: [item, ...(prev[active.id] ?? [])] }));
+                                              setAnnotatingSeg(null);
+                                              setSegText('');
+                                            } catch (e) {
+                                              setError(e instanceof Error ? e.message : '保存失败');
+                                            } finally { setSegBusy(false); }
+                                          }}
+                                        >{segBusy ? '保存中…' : '保存标注'}</button>
+                                        <span className="text-[10.5px] text-muted">标注会记录下来，用于后续复核这段拆解是否准确</span>
+                                      </div>
+                                    </div>
+                                  )}
+                                </li>
+                              );
+                            })}
                           </ul>
                         </section>
                       )}

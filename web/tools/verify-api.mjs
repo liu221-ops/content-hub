@@ -48,7 +48,23 @@ checks.push(['反馈写入', r.status === 200 && Boolean(feedbackId), { status: 
 r = await call('/api/feedback?cardId=verify-card');
 checks.push(['反馈读取', r.status === 200 && (r.body?.items?.length ?? 0) === 1, { status: r.status, count: r.body?.items?.length }]);
 
-// 6. 反馈删除
+// 6. 报告标注（targetType=report，挂在条目上）
+r = await call('/api/feedback', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ targetType: 'report', targetId: '52', cardId: null, blockLabel: 'Hook', verdict: '待改', comment: '验证用：这段拆解把演示当成了论证' }),
+});
+const reportFbId = r.body?.id;
+r = await call('/api/feedback?targetId=52');
+const reportFb = (r.body?.items ?? []).filter((x) => x.targetType === 'report');
+checks.push(['报告标注', Boolean(reportFbId) && reportFb.length === 1, { id: reportFbId, count: reportFb.length }]);
+if (reportFbId) await call(`/api/feedback/${encodeURIComponent(reportFbId)}`, { method: 'DELETE' });
+
+// 7. 历史生成记录
+r = await call('/api/generations');
+checks.push(['历史生成列表', r.status === 200 && Array.isArray(r.body?.items), { status: r.status, count: r.body?.items?.length }]);
+
+// 8. 反馈删除
 if (feedbackId) {
   r = await call(`/api/feedback/${encodeURIComponent(feedbackId)}`, { method: 'DELETE' });
   checks.push(['反馈删除', r.status === 200, { status: r.status }]);
