@@ -165,8 +165,29 @@ export const generateScript = (input: {
   body: JSON.stringify(input),
 });
 
-/* ---------- 反馈标注 ---------- */
-export type FeedbackItem = {
+/* ---------- 历史生成记录 ---------- */
+export type GenerationSummary = {
+  id: string;
+  savedAt: string;
+  topic: string | null;
+  audience: string | null;
+  lengthWords: number | null;
+  candidateCount: number;
+  model: string | null;
+  candidates: {
+    cardTitle: string;
+    verdict: string | null;
+    issueCount: number;
+    totalChars: number | null;
+    error: string | null;
+  }[];
+};
+
+export const listGenerations = () => reqLocal('/api/generations');
+export const getGeneration = (id: string) => reqLocal(`/api/generations/${encodeURIComponent(id)}`);
+export const deleteGeneration = (id: string) => reqLocal(`/api/generations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+/* ---------- 反馈标注 ---------- */export type FeedbackItem = {
   id: string;
   targetType: 'script' | 'report';
   targetId: string | null;

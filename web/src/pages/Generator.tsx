@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { generateScript, listFeedback, addFeedback, type FeedbackItem } from '../lib/hub';
+import {
+  generateScript, listFeedback, addFeedback, listGenerations, getGeneration, deleteGeneration,
+  type FeedbackItem, type GenerationSummary,
+} from '../lib/hub';
 
 type Setting = {
   topicType: string; audience: string; coreProblem: string;
@@ -23,6 +26,8 @@ type Candidate = {
 };
 
 type Result = {
+  id?: string;
+  savedAt?: string;
   generatedAt: string;
   model: string;
   input: { topic: string; audience: string | null; lengthWords: number; want: number };
@@ -47,6 +52,42 @@ export function Generator() {
   const [annotateVerdict, setAnnotateVerdict] = useState<'好' | '不好' | '待改'>('不好');
   const [annotateText, setAnnotateText] = useState('');
   const [annotateBusy, setAnnotateBusy] = useState(false);
+
+  // 历史生成
+  const [history, setHistory] = useState<GenerationSummary[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  const loadHistory = async () => {
+    try {
+      const r = await listGenerations() as { items: GenerationSummary[] };
+      setHistory(r.items ?? []);
+    } catch { setHistory([]); }
+  };
+
+  useEffect(() => { void loadHistory(); }, []);
+
+  const reopen = async (id: string) => {
+    setError(null);
+    try {
+      const g = await getGeneration(id) as Result;
+      setResult(g);
+      setOpenIdx(0);
+      setHistoryOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '读取失败');
+    }
+  };
+
+  const removeHistory = async (id: string) => {
+    if (!window.confirm('删除这次生成记录？已写的标注会保留。')) return;
+    try {
+      await deleteGeneration(id);
+      await loadHistory();
+      if (result?.id === id) setResult(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '删除失败');
+    }
+  };
 
   const cardKey = (cardId: string, label: string) => `${cardId}::${label}`;
 
@@ -74,7 +115,7 @@ export function Generator() {
     try {
       const item = await addFeedback({
         targetType: 'script',
-        targetId: result?.generatedAt ?? null,
+        targetId: result?.id ?? result?.generatedAt ?? null,
         cardId: c.cardId,
         blockLabel: annotating,
         verdict: annotateVerdict,
@@ -104,6 +145,7 @@ export function Generator() {
       }) as Result;
       setResult(r);
       setOpenIdx(0);
+      void loadHistory();
     } catch (e) {
       setError(e instanceof Error ? e.message : '生成失败');
     } finally {
@@ -151,8 +193,33 @@ export function Generator() {
           <button type="button" className="btn-primary" disabled={busy} onClick={() => void run()}>
             {busy ? '生成中…（约 1–2 分钟）' : '生成脚本'}
           </button>
+          <button type="button" className="btn-secondary" onClick={() => { setHistoryOpen((v) => !v); void loadHistory(); }}>
+            历史生成{history.length ? `（${history.length}）` : ''}
+          </button>
           {error && <span className="text-[12px] text-red-600">{error}</span>}
         </div>
+
+        {historyOpen && (
+          <div className="rounded-md border border-line bg-[#fafafa] p-2">
+            {!history.length && <p className="text-[12px] text-muted">还没有历史生成记录。</p>}
+            <ul className="space-y-1.5">
+              {history.map((g) => (
+                <li key={g.id} className="flex flex-wrap items-center gap-2 rounded border border-line bg-white px-2 py-1.5 text-[11.5px]">
+                  <span className="text-muted">{new Date(g.savedAt).toLocaleString()}</span>
+                  <span className="min-w-0 flex-1 truncate text-ink/85" title={g.topic ?? ''}>{g.topic ?? '(无话题)'}</span>
+                  <span className="text-muted">{g.candidateCount} 版</span>
+                  {g.candidates.map((c, i) => (
+                    <span key={i} className="rounded bg-[#f4f6f9] px-1.5 py-0.5 text-muted">
+                      {String.fromCharCode(65 + i)}: {c.verdict ?? '—'}/{c.issueCount}
+                    </span>
+                  ))}
+                  <button type="button" className="text-brand hover:underline" onClick={() => void reopen(g.id)}>打开</button>
+                  <button type="button" className="text-muted hover:text-red-600" onClick={() => void removeHistory(g.id)}>删除</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       {result && (

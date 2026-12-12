@@ -11,7 +11,8 @@
     "crawler": "npm --prefix crawler start",
     "start:all": "node scripts/start-all.mjs",
     "verify:api": "node tools/verify-api.mjs",
-    "verify:generate": "node tools/verify-generate.mjs"
+    "verify:generate": "node tools/verify-generate.mjs",
+    "verify:generations": "node tools/verify-generations.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

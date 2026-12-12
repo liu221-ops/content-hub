@@ -34,6 +34,9 @@ const generator = await import('./generate.mjs');
 // 反馈标注
 const feedback = await import('./feedback.mjs');
 
+// 生成结果存档
+const generations = await import('./generations.mjs');
+
 // crawler 服务（Fastify）的访问令牌：由它自己写在数据目录里。
 // 只在服务端读，不下发浏览器。数据目录支持搬到别的盘（见 datadir.mjs）。
 function readHubToken() {
@@ -895,6 +898,32 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      // 历史生成记录
+      if (pathname === '/api/generations' || pathname.startsWith('/api/generations/')) {
+        try {
+          if (req.method === 'GET') {
+            const id = pathname.replace('/api/generations/', '');
+            if (pathname !== '/api/generations' && id) {
+              const one = generations.getGeneration(decodeURIComponent(id));
+              if (!one) { sendJson(res, 404, { error: 'generation_not_found' }); return; }
+              sendJson(res, 200, one);
+              return;
+            }
+            sendJson(res, 200, { items: generations.listGenerations() });
+            return;
+          }
+          if (req.method === 'DELETE' && pathname !== '/api/generations') {
+            const ok = generations.deleteGeneration(decodeURIComponent(pathname.replace('/api/generations/', '')));
+            sendJson(res, ok ? 200 : 404, { ok });
+            return;
+          }
+          sendJson(res, 405, { error: 'method_not_allowed' });
+        } catch (err) {
+          sendJson(res, 500, { error: 'generations_failed', message: String(err && err.message || err) });
+        }
+        return;
+      }
+
       // 按方法生成脚本
       if (pathname === '/api/generate') {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method_not_allowed' }); return; }
@@ -903,7 +932,9 @@ const server = http.createServer(async (req, res) => {
           try { payload = JSON.parse(await readBody(req)); }
           catch { sendJson(res, 400, { error: '请求体不是合法 JSON' }); return; }
           const result = await generator.generateFromMethods(payload ?? {});
-          sendJson(res, 200, result);
+          // 生成一次成本高，落库存档，便于回看与反馈标注
+          const saved = generations.saveGeneration(result);
+          sendJson(res, 200, { ...saved });
         } catch (err) {
           const message = String(err && err.message || err);
           sendJson(res, message === 'no_llm_config' || message === 'method_library_empty' || message === 'topic_required' ? 400 : 500,
