@@ -9,10 +9,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { dataRoot } from '../server/datadir.mjs';
 
 function configDir() {
-  const base = process.env.LOCALAPPDATA || process.env.HOME || '';
-  return path.join(base, 'social-hub', 'config');
+  return path.join(dataRoot(), 'config');
 }
 
 function readJson(file) {

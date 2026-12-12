@@ -7,17 +7,15 @@
 //   3. 单条打分：相对账号基线的热度 + 结构密度 + 可复用度
 
 import fs from 'node:fs';
-import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-
-const DB_PATH = path.join(process.env.LOCALAPPDATA || process.env.HOME || '', 'social-hub', 'data', 'social-hub.db');
+import { dbPath as resolveDbPath } from './datadir.mjs';
 
 export function dbAvailable() {
-  return fs.existsSync(DB_PATH);
+  return fs.existsSync(resolveDbPath());
 }
 
 function openDb() {
-  return new DatabaseSync(DB_PATH, { readOnly: true });
+  return new DatabaseSync(resolveDbPath(), { readOnly: true });
 }
 
 /** 中位数 */

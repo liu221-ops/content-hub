@@ -21,12 +21,14 @@ const dataFile = path.join(here, 'data.json');
 const stats = await import('./stats.mjs');
 const statsDbOk = () => stats.dbAvailable();
 
-// crawler 服务（Fastify）的访问令牌：由它自己写在用户数据目录里。
-// 只在服务端读，不下发浏览器。
+// 数据目录解析（支持搬到别的盘）
+const { tokenPath: resolveTokenPath, dataRoot } = await import('./datadir.mjs');
+
+// crawler 服务（Fastify）的访问令牌：由它自己写在数据目录里。
+// 只在服务端读，不下发浏览器。数据目录支持搬到别的盘（见 datadir.mjs）。
 function readHubToken() {
   try {
-    const base = process.env.LOCALAPPDATA || process.env.HOME || '';
-    const p = path.join(base, 'social-hub', 'config', 'access.json');
+    const p = resolveTokenPath();
     if (!existsSync(p)) return null;
     const j = JSON.parse(readFileSync(p, 'utf8'));
     return j.token || null;

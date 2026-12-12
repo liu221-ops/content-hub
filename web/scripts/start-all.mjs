@@ -36,9 +36,27 @@ if (problems.length) {
   process.exit(1);
 }
 
+// 数据目录：读 hub-data-dir.txt（如果有），通过环境变量传给两个子进程。
+// crawler 原生支持 SOCIAL_HUB_DATA_DIR，我们的服务也读同一个变量，
+// 这样把数据搬到别的盘只需要改这一个文件。
+const pointerFile = path.join(webRoot, 'hub-data-dir.txt');
+let dataDir = process.env.SOCIAL_HUB_DATA_DIR || '';
+if (!dataDir && fs.existsSync(pointerFile)) {
+  const raw = fs.readFileSync(pointerFile, 'utf8').replace(/^\uFEFF/, '').trim();
+  if (raw && !raw.startsWith('#')) dataDir = raw;
+}
+if (dataDir) {
+  process.env.SOCIAL_HUB_DATA_DIR = path.resolve(dataDir);
+  console.log(`数据目录: ${process.env.SOCIAL_HUB_DATA_DIR}`);
+} else {
+  console.log('数据目录: 平台默认位置（可用 tools/move-data.mjs 搬到别的盘）');
+}
+
+const childEnv = { ...process.env };
+
 const children = [];
 function run(name, cmd, args, cwd) {
-  const child = spawn(cmd, args, { cwd, stdio: 'inherit' });
+  const child = spawn(cmd, args, { cwd, stdio: 'inherit', env: childEnv });
   child.on('exit', (code) => {
     console.log(`[${name}] 退出 (code ${code})`);
     shutdown();
