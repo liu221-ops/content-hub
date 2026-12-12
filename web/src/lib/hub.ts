@@ -123,6 +123,27 @@ export const saveMonitoringPolicy = (policy: {
   windowDays?: number; defaultPerDay?: number; risingPerDay?: number; hotPerDay?: number;
 }) => req('/monitoring/policy', { method: 'PUT', body: JSON.stringify(policy) });
 
+/* ---------- 结构银行与打分 ----------
+ * 这几个是我们自己后端算的（读 crawler 的 SQLite），不在 /api/hub 前缀下，
+ * 所以用独立的请求函数。
+ */
+async function reqLocal<T = unknown>(path: string): Promise<T> {
+  const res = await fetch(path);
+  const text = await res.text();
+  let data: unknown = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* ignore */ }
+  if (!res.ok) throw new HubError((data as { error?: string })?.error || `HTTP ${res.status}`, res.status, data);
+  return data as T;
+}
+
+export const getStatsOverview = () => reqLocal('/api/stats/overview');
+export const getStructureBank = (accountId?: number) =>
+  reqLocal('/api/stats/structure-bank' + (accountId ? `?accountId=${accountId}` : ''));
+export const getPatternBank = (accountId?: number) =>
+  reqLocal('/api/stats/patterns' + (accountId ? `?accountId=${accountId}` : ''));
+export const getItemScore = (itemId: number) => reqLocal(`/api/stats/score/${itemId}`);
+
+
 /* ---------- 媒体地址（给 <img>/<video> 用，不是 JSON） ---------- */
 export const artifactUrl = (itemId: number, kind: string) => `/api/hub/api/media/artifact?itemId=${itemId}&kind=${kind}`;
 export const mediaFileUrl = (itemId: number) => `/api/hub/api/media/file?itemId=${itemId}`;

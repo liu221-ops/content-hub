@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { listItems, listReports, analyzeItem, hubHealth, artifactUrl } from '../lib/hub';
+import { StructureBank, useScore } from './StructureBank';
 
 /* 字段名与 crawler 返回保持一致（camelCase） */
 type Metrics = { like?: number | null; comment?: number | null; collect?: number | null; share?: number | null };
@@ -87,6 +88,7 @@ function Block({ title, tone, items, text }: { title: string; tone?: 'amber'; it
 }
 
 export function Analysis() {
+  const [view, setView] = useState<'list' | 'bank'>('list');
   const [online, setOnline] = useState<boolean | null>(null);
   const [items, setItems] = useState<HubItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -151,6 +153,7 @@ export function Analysis() {
 
   const body = report?.report;
   const segments = report?.segments ?? [];
+  const score = useScore(active?.id ?? null);
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
@@ -174,6 +177,23 @@ export function Analysis() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-1.5">
+        <div className="mr-2 flex rounded-md border border-line bg-white p-0.5">
+          {([['list', '作品库'], ['bank', '结构银行']] as const).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setView(k)}
+              className={`rounded px-2.5 py-1 text-[12px] ${view === k ? 'bg-brand text-white' : 'text-muted hover:text-ink'}`}
+            >{label}</button>
+          ))}
+        </div>
+      </div>
+
+      {view === 'bank' && <StructureBank />}
+
+      {view === 'list' && (
+      <>
       <div className="flex flex-wrap items-center gap-1.5">
         {([['all', '全部'], ['analyzed', '已拆解'], ['hot', '热门']] as const).map(([k, label]) => (
           <button key={k} type="button" onClick={() => setFilter(k)} className={filter === k ? 'btn-primary' : 'btn-secondary'}>{label}</button>
@@ -242,6 +262,8 @@ export function Analysis() {
           </tbody>
         </table>
       </div>
+      </>
+      )}
 
       {active && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={() => setActive(null)}>
@@ -255,6 +277,25 @@ export function Analysis() {
               <span>赞 {num(active.metrics?.like)} / 评 {num(active.metrics?.comment)} / 藏 {num(active.metrics?.collect)}</span>
               {report && <Badge tone="blue">{report.layers}</Badge>}
             </div>
+
+            {score && (
+              <div className="mt-2 flex flex-wrap gap-2 text-[11.5px]">
+                <span className={`rounded border px-2 py-0.5 ${
+                  score.heat == null ? 'border-line bg-[#f4f6f9] text-muted'
+                    : score.heat >= 3 ? 'border-amber-200 bg-amber-50 text-amber-700'
+                      : score.heat >= 1.5 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-line bg-[#f4f6f9] text-muted'
+                }`}>
+                  {score.heat == null ? '热度：缺数据' : `热度 ${score.heat}× · ${score.heatNote}`}
+                </span>
+                <span className="rounded border border-line bg-[#fafafa] px-2 py-0.5 text-muted">
+                  {score.segments} 段{score.segPerMin ? ` · ${score.segPerMin} 段/分` : ''}
+                </span>
+                <span className="rounded border border-line bg-[#fafafa] px-2 py-0.5 text-muted">
+                  套路 {score.patterns} 条{score.risks ? ` · 待复核 ${score.risks}` : ''}
+                </span>
+              </div>
+            )}
 
             {active.cacheState === 'cached' && (
               <img

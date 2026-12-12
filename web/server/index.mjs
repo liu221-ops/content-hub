@@ -17,6 +17,10 @@ const webRoot = path.resolve(here, '..');
 const distRoot = path.join(webRoot, 'dist');
 const dataFile = path.join(here, 'data.json');
 
+// 结构银行与打分（读 crawler 的 SQLite，只读）
+const stats = await import('./stats.mjs');
+const statsDbOk = () => stats.dbAvailable();
+
 // crawler 服务（Fastify）的访问令牌：由它自己写在用户数据目录里。
 // 只在服务端读，不下发浏览器。
 function readHubToken() {
@@ -735,6 +739,40 @@ const server = http.createServer(async (req, res) => {
 
       if (pathname === '/api/health') {
         sendJson(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
+        return;
+      }
+
+      // 结构银行与打分：直接读 crawler 的 SQLite（只读），不经过他的 HTTP 层
+      if (pathname.startsWith('/api/stats/')) {
+        if (!statsDbOk()) {
+          sendJson(res, 503, { error: 'hub_db_missing', hint: '没找到 crawler 的数据库，先启动一次 crawler 服务' });
+          return;
+        }
+        try {
+          const accountId = url.searchParams.get('accountId') ? Number(url.searchParams.get('accountId')) : undefined;
+          if (pathname === '/api/stats/overview') {
+            sendJson(res, 200, stats.overview());
+            return;
+          }
+          if (pathname === '/api/stats/structure-bank') {
+            sendJson(res, 200, stats.structureBank(accountId));
+            return;
+          }
+          if (pathname === '/api/stats/patterns') {
+            sendJson(res, 200, stats.patternBank(accountId));
+            return;
+          }
+          const m = pathname.match(/^\/api\/stats\/score\/(\d+)$/);
+          if (m) {
+            const r = stats.scoreItem(Number(m[1]));
+            if (!r) { sendJson(res, 404, { error: 'item_not_found' }); return; }
+            sendJson(res, 200, r);
+            return;
+          }
+          sendJson(res, 404, { error: 'unknown_stats_endpoint' });
+        } catch (err) {
+          sendJson(res, 500, { error: 'stats_failed', message: String(err && err.message || err) });
+        }
         return;
       }
 
