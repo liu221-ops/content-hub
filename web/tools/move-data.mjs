@@ -87,7 +87,11 @@ if (fs.existsSync(target) && fs.readdirSync(target).length) {
 }
 
 console.log('\n复制中…');
-fs.mkdirSync(path.dirname(target), { recursive: true });
+// 只在父目录不存在时才创建：直接对盘符根（D:\）做 mkdir 会 EPERM
+const parent = path.dirname(target);
+if (parent && parent !== target && !fs.existsSync(parent)) {
+  fs.mkdirSync(parent, { recursive: true });
+}
 fs.cpSync(from, target, { recursive: true });
 
 // 校验：数据库与配置文件必须在
