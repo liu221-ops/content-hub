@@ -51,6 +51,9 @@ type Transferability = {
   level: '低' | '中' | '高';
   reasons: string[];
   requirements: string[];
+  calibrated?: boolean;
+  tier?: 'A' | 'B' | 'C' | 'D';
+  calibrationNote?: string;
 };
 
 type TimelineRow = {
@@ -666,6 +669,9 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                         <>
                           <Block title="可迁移性：为什么" items={transfer.reasons} />
                           <Block title="复用前需要什么" items={transfer.requirements} />
+                          {transfer.calibrationNote && (
+                            <Block title="校准依据（相对排序）" text={transfer.calibrationNote} />
+                          )}
                         </>
                       )}
 

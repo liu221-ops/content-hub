@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T14:20:03.066Z",
+  "generatedAt": "2026-12-12T14:57:29.363Z",
   "sourceReports": 42,
   "cardCount": 23,
   "cards": [
@@ -80,47 +80,47 @@
           "itemId": 81,
           "title": "小云雀Seedance2.5 发布！AI视频进入导演时代～ #秋芝2046 #小云雀AI #小云雀Seedance25 #前沿科技趋势发布月#小云雀Seedance25全能专业制作",
           "account": "秋芝2046",
-          "transferability": 82,
+          "transferability": 55,
           "commercial": "疑似"
         },
         {
           "itemId": 87,
           "title": "Excel别手搓！AI搞定表格全流程～【职场必备】 #人类对豆包的开发不足百分之一 #我的同事豆包 #豆包还能干这个 #秋芝2046 #前沿科技趋势发布月",
           "account": "秋芝2046",
-          "transferability": 84,
-          "commercial": "疑似"
+          "transferability": 88,
+          "commercial": "无"
         },
         {
           "itemId": 92,
           "title": "今天开始，把所有的表格工作都交给AI，从此告别加班 #人类对豆包的开发不足百分之一 #我的同事豆包 #豆包还能干这个",
           "account": "老麦的工具库",
-          "transferability": 84,
+          "transferability": 88,
           "commercial": "疑似"
         },
         {
           "itemId": 97,
           "title": "如何用AI做一份让客户看了会心动的营销PPT？ #豆包工作 #营销提案 #PPT #营销PPT #豆包工作台",
           "account": "老麦的工具库",
-          "transferability": 76,
+          "transferability": 72,
           "commercial": "疑似"
         },
         {
           "itemId": 110,
           "title": "我让TraeWork给一家老餐厅做了个全面翻新方案 | TraeWork深度测评 #TraeWork #TRAE #复杂工作就用TraeWork",
           "account": "老麦的工具库",
-          "transferability": 82,
+          "transferability": 55,
           "commercial": "疑似"
         },
         {
           "itemId": 112,
           "title": "AI终于出现在了最该出现的地方：聊天框 #AI办公 #效率神器 #TraeWork #TRAE",
           "account": "老麦的工具库",
-          "transferability": 78,
-          "commercial": "疑似"
+          "transferability": 88,
+          "commercial": "无"
         }
       ],
-      "avgTransferability": 81,
-      "builtAt": "2026-12-12T14:20:03.066Z"
+      "avgTransferability": 74,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
       "id": "card-Hook-主导-演示-偏重-CTA-有反转-有痛点",
@@ -208,40 +208,40 @@
           "itemId": 79,
           "title": "豆包大升级！Agent 干活新姿势～ #AI #秋芝2046 #豆包工作 #办公 #前沿科技趋势发布月",
           "account": "秋芝2046",
-          "transferability": 84,
+          "transferability": 88,
           "commercial": "疑似"
         },
         {
           "itemId": 80,
           "title": "真AI手机！豆包手机助手来了～【全网首发】 #AI #秋芝2046#努比亚NaviX Ultra #豆包手机助手 #AI智能体手机",
           "account": "秋芝2046",
-          "transferability": 84,
+          "transferability": 55,
           "commercial": "疑似"
         },
         {
           "itemId": 86,
           "title": "适合 AI 时代的手机，会是它吗？ #vivoXFold6 #OriginOS6 #AI轻办公神器",
           "account": "秋芝2046",
-          "transferability": 72,
-          "commercial": "疑似"
+          "transferability": 55,
+          "commercial": "无"
         },
         {
           "itemId": 90,
           "title": "40分钟学会Codex！“零基础”终级教程～ #codex #秋芝2046 #AI工具 #前沿科技趋势发布月 #AI新星计划",
           "account": "秋芝2046",
-          "transferability": 82,
+          "transferability": 88,
           "commercial": "待确认"
         },
         {
           "itemId": 91,
           "title": "人人可用的随身Agent！TRAE SOLO 手机版上线！ #秋芝2046 #效率 #TRAE #TRAESOLO #前沿科技趋势发布月",
           "account": "秋芝2046",
-          "transferability": 84,
+          "transferability": 55,
           "commercial": "待确认"
         }
       ],
-      "avgTransferability": 81,
-      "builtAt": "2026-12-12T14:20:03.066Z"
+      "avgTransferability": 68,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
       "id": "card-Hook-主导-演示-集中-CTA-无反转-有痛点",
@@ -320,33 +320,33 @@
           "itemId": 75,
           "title": "赚钱的AI短剧，都做对了什么？ #AI #秋芝2046 #即梦短剧工作室 #即梦AI #即梦掌管AI短剧的神",
           "account": "秋芝2046",
-          "transferability": 84,
-          "commercial": "疑似"
+          "transferability": 88,
+          "commercial": "无"
         },
         {
           "itemId": 78,
           "title": "一站式创作Agent！用 AI 改写自媒体工作流！ #AI #秋芝2046 #剪映AI创飞边界 #剪映AI还是太全面了 #杜比视界",
           "account": "秋芝2046",
-          "transferability": 78,
+          "transferability": 72,
           "commercial": "疑似"
         },
         {
           "itemId": 84,
           "title": "比99%的人更会用豆包！【豆包Agent入门教程】 #AI #秋芝2046 #人类对豆包的开发不足百分之一 #豆包还能干这个 #前沿科技趋势发布月",
           "account": "秋芝2046",
-          "transferability": 82,
+          "transferability": 88,
           "commercial": "待确认"
         },
         {
           "itemId": 101,
           "title": "10w+互动的梦核脑洞视频，原来是这么做出来的… #即梦AI #一站式AI创作工作台 #双11积分价格屠夫",
           "account": "老麦的工具库",
-          "transferability": 82,
+          "transferability": 88,
           "commercial": "疑似"
         }
       ],
-      "avgTransferability": 82,
-      "builtAt": "2026-12-12T14:20:03.065Z"
+      "avgTransferability": 84,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
       "id": "card-Hook-主导-演示-分散-CTA-无反转-有痛点",
@@ -425,26 +425,26 @@
           "itemId": 71,
           "title": "全网最全！60分钟全面掌握Claude Code～ 【附完整文档】 #AI #秋芝2046 #ClaudeCode #AI教程 #前沿科技趋势发布月",
           "account": "秋芝2046",
-          "transferability": 66,
+          "transferability": 88,
           "commercial": "无"
         },
         {
           "itemId": 98,
           "title": "30元一条的AI生日视频，竟然售出9000份，变现27w #豆包工作 #ai #aiagent #agent #抖音精选app",
           "account": "老麦的工具库",
-          "transferability": 82,
+          "transferability": 35,
           "commercial": "疑似"
         },
         {
           "itemId": 106,
           "title": "豆包一下补齐了4块能力，测完我发现信息量有点大… #豆包agent #豆包工作 #SeedAudio#Agent #AI办公",
           "account": "老麦的工具库",
-          "transferability": 82,
+          "transferability": 72,
           "commercial": "疑似"
         }
       ],
-      "avgTransferability": 77,
-      "builtAt": "2026-12-12T14:20:03.065Z"
+      "avgTransferability": 65,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
       "id": "card-Hook-主导-论证-分散-CTA-有反转-有痛点",
@@ -532,26 +532,26 @@
           "itemId": 47,
           "title": "飞了20小时，带你沉浸式解读全美最大的AI展会 #人工智能 #玩儿个很新东西 #AIGC #生成式AI #reInvent2025",
           "account": "赛文乔伊",
-          "transferability": 76,
-          "commercial": "疑似"
+          "transferability": 35,
+          "commercial": "无"
         },
         {
           "itemId": 59,
           "title": "AI证明黎曼猜想之后，人类最悲壮的反击 #人工智能 #Vibe知识大赏 #黎曼猜想 #科技热点 #热点话题",
           "account": "赛文乔伊",
-          "transferability": 78,
-          "commercial": "待确认"
+          "transferability": 72,
+          "commercial": "无"
         },
         {
           "itemId": 102,
           "title": "PPT代做，一个人就能干！用豆包工作就能搞！ #豆包来财 #豆包工作 #搞钱 #副业",
           "account": "老麦的工具库",
           "transferability": 72,
-          "commercial": "疑似"
+          "commercial": "无"
         }
       ],
-      "avgTransferability": 75,
-      "builtAt": "2026-12-12T14:20:03.065Z"
+      "avgTransferability": 60,
+      "builtAt": "2026-12-12T14:57:29.362Z"
     },
     {
       "id": "card-Hook-主导-演示-集中-CTA-有反转-有痛点",
@@ -639,110 +639,19 @@
           "itemId": 82,
           "title": "【抖音精选App独家】0基础上手 Hermes Agent！ RTX AI PC 部署本地模型，打造你的赛博导师～ #秋芝2046 #前沿科技首发计划 #AI创造营 #抖音精选app #创作阶梯计划",
           "account": "秋芝2046",
-          "transferability": 82,
+          "transferability": 88,
           "commercial": "疑似"
         },
         {
           "itemId": 107,
           "title": "豆包工作最全使用指南：普通人如何指挥Agent干活 #Agent #豆包工作 #打工人 #上班族",
           "account": "老麦的工具库",
-          "transferability": 86,
-          "commercial": "疑似"
-        }
-      ],
-      "avgTransferability": 84,
-      "builtAt": "2026-12-12T14:20:03.066Z"
-    },
-    {
-      "id": "card-Hook-主导-论证-偏重-CTA-无反转-有痛点",
-      "title": "Hook 开头 · 以论证为主（偏重） · CTA 收尾 · 无反转 · 有痛点",
-      "signature": "Hook|主导:论证|偏重|CTA|无反转|有痛点",
-      "sampleCount": 2,
-      "checkStatus": "双样本",
-      "framework": [
-        "Hook",
-        "论证",
-        "演示",
-        "痛点",
-        "CTA"
-      ],
-      "dominantLabel": "论证",
-      "shareBucket": "偏重",
-      "hasReversal": false,
-      "hasPain": true,
-      "blockWritings": [
-        {
-          "label": "论证",
-          "medianRatio": 0.568,
-          "representative": [
-            "总结眼镜负责输入、AI负责把事情办完的分工。",
-            "对比H3与CD2.5的生成价格，说明H3成本更低。"
-          ]
-        },
-        {
-          "label": "演示",
-          "medianRatio": 0.273,
-          "representative": [
-            "演示语音记录日程提醒以及水电账单记账和缴费提醒。",
-            "展示沙发品牌网页效果，页面切换丝滑且动效文字稳定。"
-          ]
-        },
-        {
-          "label": "痛点",
-          "medianRatio": 0.058,
-          "representative": [
-            "从一句话控制机器引出用一句话处理烦人事务，并锁定报销场景。",
-            "指出游戏UI文字稳定性难点，并展示对比模型CD2.5的字体变形问题。"
-          ]
-        },
-        {
-          "label": "CTA",
-          "medianRatio": 0.051,
-          "representative": [
-            "引导去MiniMax免费试用H3，并提示年卡活动可再降成本。",
-            "号召有同样想法的人抓住1月28日提交节点做出作品让大家使用。"
-          ]
-        },
-        {
-          "label": "Hook",
-          "medianRatio": 0.05,
-          "representative": [
-            "用榜一模型直接开源制造反差，吸引观众注意。",
-            "用AI无人机飞行与滚动、AI眼镜作为控制入口开场，制造好奇并预告演示。"
-          ]
-        }
-      ],
-      "hookSamples": [
-        "开篇反差点：以“榜一模型直接开源”这一行业少见事件切入，先制造意外感再引出产品",
-        "成本投入型钩子：明确报出“这几天花了1万多积分”作为测评可信度背书",
-        "悬念设问：连续抛出“实际应用能不能打”“到底是什么水平”“能否和公认最强同台”，把结论延后"
-      ],
-      "reusablePatterns": [
-        "成本背书法：用可量化的投入（积分/时长/测试组数）替代“我测了很多”，建立实测可信度",
-        "压力测试选题法：不测常规好出片的场景，专挑“容易翻车”的高门槛场景（文字UI、原理准确性、快节奏包装、动态界面）",
-        "同提示词A/B对比：用同一参考素材和提示词跑两个模型，让竞品的崩坏点替自己做说服",
-        "先讲行业难点再放假结果：每个场景先说明传统流程有多重（建模绑定、特效灯光、抠像合成反复渲染），再展示输入有多轻，放大效率差",
-        "场景矩阵覆盖：用游戏/科普/综艺/网页/广告/影视六个商用场景轮换，让不同行业观众都能对号入座",
-        "单位成本换算：把价格拆到“每秒多少钱／一分钟多少钱”，把抽象报价变成可感知数字"
-      ],
-      "sources": [
-        {
-          "itemId": 113,
-          "title": "我烧了一万多积分，终于摸清H3是个什么水平 | AI视频测评 #AI视频模型 #视频模型 #H3 #MiniMaxH3",
-          "account": "老麦的工具库",
-          "transferability": 84,
-          "commercial": "疑似"
-        },
-        {
-          "itemId": 51,
-          "title": "我用AI造了一台能上天入地的无人机，还能用AI眼镜遥控它 #玩儿个很新的东西 #抖音前沿科技首发计划 #人工智能 #DIY #AI硬件",
-          "account": "赛文乔伊",
-          "transferability": 76,
+          "transferability": 72,
           "commercial": "疑似"
         }
       ],
       "avgTransferability": 80,
-      "builtAt": "2026-12-12T14:20:03.066Z"
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
       "id": "card-Hook-主导-演示-分散-CTA-有反转-有痛点",
@@ -830,7 +739,7 @@
           "itemId": 73,
           "title": "我造出了哆啦A梦的“真心话信号器”！ #AI #秋芝2046 #STEPXNeo #STEPX许愿池计划 #人工智能 #抖音精选app",
           "account": "秋芝2046",
-          "transferability": 78,
+          "transferability": 55,
           "commercial": "疑似"
         },
         {
@@ -841,499 +750,180 @@
           "commercial": "疑似"
         }
       ],
-      "avgTransferability": 75,
-      "builtAt": "2026-12-12T14:20:03.065Z"
+      "avgTransferability": 64,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
-      "id": "card-Hook-主导-论证-集中-论证-有反转-无痛点",
-      "title": "Hook 开头 · 以论证为主（集中） · 论证 收尾 · 有反转 · 无痛点",
-      "signature": "Hook|主导:论证|集中|论证|有反转|无痛点",
-      "sampleCount": 1,
-      "checkStatus": "单样本观察",
+      "id": "card-Hook-主导-论证-偏重-CTA-无反转-有痛点",
+      "title": "Hook 开头 · 以论证为主（偏重） · CTA 收尾 · 无反转 · 有痛点",
+      "signature": "Hook|主导:论证|偏重|CTA|无反转|有痛点",
+      "sampleCount": 2,
+      "checkStatus": "双样本",
       "framework": [
         "Hook",
+        "论证",
         "演示",
-        "论证",
-        "反转"
-      ],
-      "dominantLabel": "论证",
-      "shareBucket": "集中",
-      "hasReversal": true,
-      "hasPain": false,
-      "blockWritings": [
-        {
-          "label": "论证",
-          "medianRatio": 0.653,
-          "representative": [
-            "说明这是心灵感应产品，可从大脑读取信号并转化为操作指令。",
-            "展望脑控擎天柱机器人，未来可代替身体工作、跑腿甚至旅行。"
-          ]
-        },
-        {
-          "label": "反转",
-          "medianRatio": 0.136,
-          "representative": [
-            "反转公众认知，指出马斯克不只是卖车造火箭而是在定义新赛道。",
-            "借马斯克之口把Blindsight从恢复视力反转为升级人类视觉系统。"
-          ]
-        },
-        {
-          "label": "演示",
-          "medianRatio": 0.131,
-          "representative": [
-            "展示完全瘫痪患者仅凭意念玩第一人称射击游戏并完成双杀。"
-          ]
-        },
-        {
-          "label": "Hook",
-          "medianRatio": 0.08,
-          "representative": [
-            "开场用意念控制世界和Neuralink最科幻升级抓住注意力。"
-          ]
-        }
-      ],
-      "hookSamples": [
-        "开场直接承诺“用意念控制世界正式走进现实”，把技术发布抬到人类现实变革层级。",
-        "用“人类历史上最科幻的一次升级”制造最高级悬念，强化马斯克和脑机接口的戏剧性。",
-        "紧接极端演示：身体完全瘫痪的人用意念玩第一人称射击游戏并完成双杀。"
-      ],
-      "reusablePatterns": [
-        "先用一个可看见的极端结果做证据，再解释技术原理和产品名称。",
-        "用“没有A、没有B、连C都没有，只是想一下”的排比句式强化演示反差。",
-        "按“当前演示—临床数据—感官增强—机器人替身—大脑上云路线图”逐级抬高想象。",
-        "插入关键人物引语完成认知反转，例如“不是恢复，而是升级”。",
-        "用具体数字和时间锚点增强可信感，如7位患者、2028年。",
-        "结尾做公众认知对比：大家以为他在做A，实际上他在定义B。"
-      ],
-      "sources": [
-        {
-          "itemId": 49,
-          "title": "脑机接口公司重磅技术发布，马斯克的野心比科幻片还疯狂 #科技热点 #玩儿个很新的东西 #人工智能 #脑机接口 #马斯克",
-          "account": "赛文乔伊",
-          "transferability": 85,
-          "commercial": "待确认"
-        }
-      ],
-      "avgTransferability": 85,
-      "builtAt": "2026-12-12T14:20:03.066Z"
-    },
-    {
-      "id": "card-Hook-主导-演示-集中-演示-无反转-无痛点",
-      "title": "Hook 开头 · 以演示为主（集中） · 演示 收尾 · 无反转 · 无痛点",
-      "signature": "Hook|主导:演示|集中|演示|无反转|无痛点",
-      "sampleCount": 1,
-      "checkStatus": "单样本观察",
-      "framework": [
-        "Hook",
-        "演示"
-      ],
-      "dominantLabel": "演示",
-      "shareBucket": "集中",
-      "hasReversal": false,
-      "hasPain": false,
-      "blockWritings": [
-        {
-          "label": "演示",
-          "medianRatio": 0.754,
-          "representative": [
-            "展示智能轮椅的L2级辅助驾驶及语音导航前往办公位。"
-          ]
-        },
-        {
-          "label": "Hook",
-          "medianRatio": 0.246,
-          "representative": [
-            "以想喝瑞幸并出发前往作为开场钩子。"
-          ]
-        }
-      ],
-      "hookSamples": [
-        "第一人称日常欲望开场：「我想喝杯瑞信（瑞幸）」，把观众代入一个具体、低成本、人人有共鸣的目标",
-        "出发式播报「正在前往瑞幸咖啡」，模仿车机导航语气，在观众还不知道这是什么产品时就先给出「它在自主行驶」的错觉",
-        "标题用「霍金看了都得惊掉下巴」+🤣 做夸张反差，把辅助器具从同情框架拉到猎奇/玩梗框架"
-      ],
-      "reusablePatterns": [
-        "用「想喝咖啡/想拿快递/想去楼下」这类微小生活目标作为演示脚本的驱动力，而不是罗列参数",
-        "借用成熟品类的等级术语（L2、自动泊车等）描述自己产品，靠术语错位制造反差与记忆点",
-        "让机器语音、界面原声承担解说功能，减少口播和字幕成本，同时增强「真实运行」的可信感",
-        "开头 3 秒内先给目的地播报、后给产品定义，把最反差的身份揭示放在 8 秒左右",
-        "总时长控制在 30 秒上下，只演示一条完整任务链，不堆功能"
-      ],
-      "sources": [
-        {
-          "itemId": 63,
-          "title": "霍金看了都得惊掉下巴🤣 #玩儿个很新的东西 #人工智能 #机器人 #智能出行 #黑科技",
-          "account": "赛文乔伊",
-          "transferability": 82,
-          "commercial": "待确认"
-        }
-      ],
-      "avgTransferability": 82,
-      "builtAt": "2026-12-12T14:20:03.063Z"
-    },
-    {
-      "id": "card-Hook-主导-论证-高度集中-CTA-有反转-无痛点",
-      "title": "Hook 开头 · 以论证为主（高度集中） · CTA 收尾 · 有反转 · 无痛点",
-      "signature": "Hook|主导:论证|高度集中|CTA|有反转|无痛点",
-      "sampleCount": 1,
-      "checkStatus": "单样本观察",
-      "framework": [
-        "Hook",
-        "论证",
-        "反转",
+        "痛点",
         "CTA"
       ],
       "dominantLabel": "论证",
-      "shareBucket": "高度集中",
-      "hasReversal": true,
-      "hasPain": false,
-      "blockWritings": [
-        {
-          "label": "论证",
-          "medianRatio": 0.821,
-          "representative": [
-            "拆解亚历山大王长文三步，说明AI将全面超越人类并能自我加速。",
-            "用辞职后市值蒸发、回归后暴涨和马斯克转发等市场反应证明老黄的关键性。"
-          ]
-        },
-        {
-          "label": "反转",
-          "medianRatio": 0.096,
-          "representative": [
-            "转折指出老黄回归同时面临调查与合规枷锁，并以谦卑表态收束人物动机。"
-          ]
-        },
-        {
-          "label": "CTA",
-          "medianRatio": 0.065,
-          "representative": [
-            "向观众提问老黄回归第一刀会砍向哪里，并用市值反差收尾。"
-          ]
-        },
-        {
-          "label": "Hook",
-          "medianRatio": 0.018,
-          "representative": [
-            "用“细思极恐”抛出黄仁勋回归真相的悬念。"
-          ]
-        }
-      ],
-      "hookSamples": [
-        "标题直接抛“黄仁勋回归的真相”，用“真相”制造信息差",
-        "开场2秒内加“细思极恐呀”，把人物新闻转成悬念叙事",
-        "用“皮夹克”这一强识别符号快速建立人物画面"
-      ],
-      "reusablePatterns": [
-        "悬念标题+开场“细思极恐/真相”式信息差钩子",
-        "用“市场投票”做证据链：关键人物离开与回归对应的市值、股价、董事会动作、名人转发",
-        "借权威长文做三步递进拆解：先立“人类智力天花板”，再讲“缺供血血管”，最后推到“AI自我加速”",
-        "把抽象概念转译成可感知比喻（水管/血管），再绑定具体资源（算力）和具体公司（英伟达）",
-        "先造神再上枷锁：在强人叙事末尾加入调查、合规、谦卑表态，避免单薄吹捧",
-        "结尾用二选一/开放式提问引导评论，再用数字反差复述核心记忆点"
-      ],
-      "sources": [
-        {
-          "itemId": 57,
-          "title": "黄仁勋回归的真相，超级智能的奇点时刻已至 #黄仁勋 #人工智能 #Vibe知识大赏 #热点追踪 #英伟达",
-          "account": "赛文乔伊",
-          "transferability": 82,
-          "commercial": "待确认"
-        }
-      ],
-      "avgTransferability": 82,
-      "builtAt": "2026-12-12T14:20:03.065Z"
-    },
-    {
-      "id": "card-Hook-主导-演示-分散-反转-有反转-无痛点",
-      "title": "Hook 开头 · 以演示为主（分散） · 反转 收尾 · 有反转 · 无痛点",
-      "signature": "Hook|主导:演示|分散|反转|有反转|无痛点",
-      "sampleCount": 1,
-      "checkStatus": "单样本观察",
-      "framework": [
-        "Hook",
-        "演示",
-        "论证",
-        "反转"
-      ],
-      "dominantLabel": "演示",
-      "shareBucket": "分散",
-      "hasReversal": true,
-      "hasPain": false,
-      "blockWritings": [
-        {
-          "label": "演示",
-          "medianRatio": 0.455,
-          "representative": [
-            "用停车场实拍展示车位推荐、一键自动泊车和视角变化。",
-            "用多伦多街头实拍展示屏幕中的电车和行人随现实同步生成。"
-          ]
-        },
-        {
-          "label": "论证",
-          "medianRatio": 0.252,
-          "representative": [
-            "拆解V15的感知模型与扩散生成模型，强调车机实时生成并共用同一套感知。"
-          ]
-        },
-        {
-          "label": "反转",
-          "medianRatio": 0.18,
-          "representative": [
-            "从技术演示转向碳基与硅基意识讨论，用车辆表现收束到“欢迎来到起点”。"
-          ]
-        },
-        {
-          "label": "Hook",
-          "medianRatio": 0.112,
-          "representative": [
-            "用马斯克连发三条推文和“欢迎来到起点”制造悬念，抛出他到底看到了什么。"
-          ]
-        }
-      ],
-      "hookSamples": [
-        "名人＋时间密度开场：“过去12小时连发三条推文”，用动作密度制造事件感",
-        "三条推文各抛一个信息点（超级智能、25倍、硅基意识），信息量前置但不解释",
-        "点出前两条结尾是同一句话“欢迎来到起点”，用重复暗号制造神秘感"
-      ],
-      "reusablePatterns": [
-        "悬念三件套：名人连续动作＋一句被重复的暗号＋一个未解答的提问",
-        "证据前置：先放最反直觉的实拍对比（看不清的现实 vs 看得清的屏幕），原理留到后面",
-        "“怎么做到的”作为分段转场句，把演示段无缝接到原理解析段",
-        "参数具象化：不说“算力强”，而说“3亿参数驾驶模型／10亿参数扩散模型／一次8张图／每秒36帧／只占车机芯片1/3个加速单元”，用可感知的数字替代形容词",
-        "能力递进三级：能看（感知可视化）→ 能认（识别电车行人）→ 能操作（车位推荐＋一键泊车），每级换一个实拍场景",
-        "结尾回扣开场金句，把整条视频收成一个可被转述的观点句"
-      ],
-      "sources": [
-        {
-          "itemId": 58,
-          "title": "FSD大幅度进化的背后，马斯克的超级智能时刻 #人工智能 #马斯克 #特斯拉FSD #Vibe知识大赏 #科技热点",
-          "account": "赛文乔伊",
-          "transferability": 82,
-          "commercial": "待确认"
-        }
-      ],
-      "avgTransferability": 82,
-      "builtAt": "2026-12-12T14:20:03.065Z"
-    },
-    {
-      "id": "card-Hook-主导-演示-分散-CTA-有反转-无痛点",
-      "title": "Hook 开头 · 以演示为主（分散） · CTA 收尾 · 有反转 · 无痛点",
-      "signature": "Hook|主导:演示|分散|CTA|有反转|无痛点",
-      "sampleCount": 1,
-      "checkStatus": "单样本观察",
-      "framework": [
-        "Hook",
-        "CTA",
-        "论证",
-        "演示",
-        "反转"
-      ],
-      "dominantLabel": "演示",
-      "shareBucket": "分散",
-      "hasReversal": true,
-      "hasPain": false,
-      "blockWritings": [
-        {
-          "label": "演示",
-          "medianRatio": 0.479,
-          "representative": [
-            "增加难度实测可拖拽组件拼接应用，展示整体可用性和零失误表现。",
-            "实测办公任务模式，从社交媒体链接抓取内容并生成看板与翻译文档。"
-          ]
-        },
-        {
-          "label": "论证",
-          "medianRatio": 0.379,
-          "representative": [
-            "介绍火山引擎此次上新的多模态与音频等模型矩阵及能力。",
-            "重点说明Seed2.1的定位、跑分表现和综合成本价格。"
-          ]
-        },
-        {
-          "label": "反转",
-          "medianRatio": 0.064,
-          "representative": [
-            "展示翻车时刻：3D数字孪生项目仍有不少bug，开发能力与顶尖模型有差距。"
-          ]
-        },
-        {
-          "label": "Hook",
-          "medianRatio": 0.058,
-          "representative": [
-            "以豆包和火山引擎新模型发布切入，抛出国产模型是否进入生产级AI时代的问题，并预告已内测。"
-          ]
-        },
-        {
-          "label": "CTA",
-          "medianRatio": 0.02,
-          "representative": [
-            "结尾引导点赞关注并告别。",
-            "引导收藏点赞，预告进入实测效果展示。"
-          ]
-        }
-      ],
-      "hookSamples": [
-        "用“朋友们该重新认识豆包了”制造认知刷新感",
-        "以火山引擎“一大堆新模型”和“超越Office4.6的Seed2.1”制造信息密度与权威感",
-        "直接抛出“国产模型是否正式进入生产级AI时代”的问题，把产品实测升级为行业判断"
-      ],
-      "reusablePatterns": [
-        "悬念式实测：先抛行业级问题，再承诺用真实内测回答",
-        "多场景压力测试：把同一能力放进工具调用、代码生成、视觉入库、办公任务等不同任务中反复验证",
-        "递进加难度：先100个前端组件PRD，再加可拖拽组件拼接应用，用任务升级展示能力边界",
-        "主动暴露短板：在夸赞后插入上下文限制和翻车案例，降低广告感、增强可信度",
-        "成本锚点：在能力展示前交代综合成本，让“能不能干活”同时变成“值不值得用”",
-        "生态升华：把单模型能力接到豆包、飞书、扣子、车机等国民产品上，放大普通人的可使用性"
-      ],
-      "sources": [
-        {
-          "itemId": 85,
-          "title": "豆包能正经干活了？最新Seed2.1 Pro 实测 #秋芝2046 #豆包大模型 #Seed #前沿科技趋势发布月 #AI新星计划",
-          "account": "秋芝2046",
-          "transferability": 82,
-          "commercial": "待确认"
-        }
-      ],
-      "avgTransferability": 82,
-      "builtAt": "2026-12-12T14:20:03.066Z"
-    },
-    {
-      "id": "card-Hook-主导-演示-偏重-论证-无反转-无痛点",
-      "title": "Hook 开头 · 以演示为主（偏重） · 论证 收尾 · 无反转 · 无痛点",
-      "signature": "Hook|主导:演示|偏重|论证|无反转|无痛点",
-      "sampleCount": 1,
-      "checkStatus": "单样本观察",
-      "framework": [
-        "Hook",
-        "演示",
-        "论证"
-      ],
-      "dominantLabel": "演示",
       "shareBucket": "偏重",
       "hasReversal": false,
-      "hasPain": false,
+      "hasPain": true,
       "blockWritings": [
         {
-          "label": "演示",
-          "medianRatio": 0.532,
+          "label": "论证",
+          "medianRatio": 0.568,
           "representative": [
-            "展示豆包语音模型克隆声音、拟人表达与演唱能力",
-            "演示多主体分别动作和镜头之间自然迅速的切换衔接"
+            "总结眼镜负责输入、AI负责把事情办完的分工。",
+            "对比H3与CD2.5的生成价格，说明H3成本更低。"
           ]
         },
         {
-          "label": "论证",
-          "medianRatio": 0.442,
+          "label": "演示",
+          "medianRatio": 0.273,
           "representative": [
-            "概括新模型在多镜头叙事、多动作、运镜和真实感上的能力及应用行业",
-            "说明AI视频商业化进入正轨，电商广告可投放、游戏视频已上线可用"
+            "演示语音记录日程提醒以及水电账单记账和缴费提醒。",
+            "展示沙发品牌网页效果，页面切换丝滑且动效文字稳定。"
+          ]
+        },
+        {
+          "label": "痛点",
+          "medianRatio": 0.058,
+          "representative": [
+            "从一句话控制机器引出用一句话处理烦人事务，并锁定报销场景。",
+            "指出游戏UI文字稳定性难点，并展示对比模型CD2.5的字体变形问题。"
+          ]
+        },
+        {
+          "label": "CTA",
+          "medianRatio": 0.051,
+          "representative": [
+            "引导去MiniMax免费试用H3，并提示年卡活动可再降成本。",
+            "号召有同样想法的人抓住1月28日提交节点做出作品让大家使用。"
           ]
         },
         {
           "label": "Hook",
-          "medianRatio": 0.026,
+          "medianRatio": 0.05,
           "representative": [
-            "用AI演技水平超过多数流量演员的判断吸引注意"
+            "用榜一模型直接开源制造反差，吸引观众注意。",
+            "用AI无人机飞行与滚动、AI眼镜作为控制入口开场，制造好奇并预告演示。"
           ]
         }
       ],
       "hookSamples": [
-        "用“流量明星颤抖吧”制造职业对比和争议感，先给强结论再展示证据",
-        "把抽象的AI视频能力拟人化为“演技”，用“已经超过多数流量演员”降低理解门槛并激发讨论",
-        "开头直接说“给大家看一下现在AI的演技”，用口语化邀请引导观众进入演示"
+        "开篇反差点：以“榜一模型直接开源”这一行业少见事件切入，先制造意外感再引出产品",
+        "成本投入型钩子：明确报出“这几天花了1万多积分”作为测评可信度背书",
+        "悬念设问：连续抛出“实际应用能不能打”“到底是什么水平”“能否和公认最强同台”，把结论延后"
       ],
       "reusablePatterns": [
-        "争议性职业对比钩子：先抛“AI超过某类从业者”的强判断，再用具体演示承接，适合AI能力类选题",
-        "情绪化微剧情演示法：把模型能力拆成“告别、假装坚强、看对方走远、拿起定情信物”等可感知动作和情绪，而不是只讲参数",
-        "能力清单逐项配演示：多镜头叙事、多动作、环绕跟拍运镜、多主体分别动作、镜头切换、运动稳定性，每项都给对应画面或说明",
-        "发布信息锚点：明确“11号、2025火山引擎春季Force原动力大会、豆包视频生成模型1.0pro”，让内容具备新闻性和可信锚点",
-        "商业化落地证明：不只说“很强”，而说电商广告已可投放、游戏视频已上线可用，把能力转成使用场景",
-        "能力横向扩展结构：视频生成→多模态检测审核→GUI操作→语音克隆演唱→双人播客，形成“模型家族整体升级”的完整叙事"
+        "成本背书法：用可量化的投入（积分/时长/测试组数）替代“我测了很多”，建立实测可信度",
+        "压力测试选题法：不测常规好出片的场景，专挑“容易翻车”的高门槛场景（文字UI、原理准确性、快节奏包装、动态界面）",
+        "同提示词A/B对比：用同一参考素材和提示词跑两个模型，让竞品的崩坏点替自己做说服",
+        "先讲行业难点再放假结果：每个场景先说明传统流程有多重（建模绑定、特效灯光、抠像合成反复渲染），再展示输入有多轻，放大效率差",
+        "场景矩阵覆盖：用游戏/科普/综艺/网页/广告/影视六个商用场景轮换，让不同行业观众都能对号入座",
+        "单位成本换算：把价格拆到“每秒多少钱／一分钟多少钱”，把抽象报价变成可感知数字"
       ],
       "sources": [
         {
-          "itemId": 93,
-          "title": "流量明星颤抖吧，现在AI的演技越来越逼真了！ #豆包大模型 #豆包新模型登顶全球视频竞技榜 #2025春季Force原动力大会 #火山引擎 这次豆包大模型家族也进行了整体升级，发布的豆包大模型1.6在各项能力测试中均有了突破。",
+          "itemId": 113,
+          "title": "我烧了一万多积分，终于摸清H3是个什么水平 | AI视频测评 #AI视频模型 #视频模型 #H3 #MiniMaxH3",
           "account": "老麦的工具库",
-          "transferability": 82,
+          "transferability": 35,
+          "commercial": "疑似"
+        },
+        {
+          "itemId": 51,
+          "title": "我用AI造了一台能上天入地的无人机，还能用AI眼镜遥控它 #玩儿个很新的东西 #抖音前沿科技首发计划 #人工智能 #DIY #AI硬件",
+          "account": "赛文乔伊",
+          "transferability": 35,
           "commercial": "疑似"
         }
       ],
-      "avgTransferability": 82,
-      "builtAt": "2026-12-12T14:20:03.066Z"
+      "avgTransferability": 35,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
-      "id": "card-Hook-主导-演示-集中-CTA-无反转-无痛点",
-      "title": "Hook 开头 · 以演示为主（集中） · CTA 收尾 · 无反转 · 无痛点",
-      "signature": "Hook|主导:演示|集中|CTA|无反转|无痛点",
+      "id": "card-Hook-主导-论证-集中-CTA-无反转-有痛点",
+      "title": "Hook 开头 · 以论证为主（集中） · CTA 收尾 · 无反转 · 有痛点",
+      "signature": "Hook|主导:论证|集中|CTA|无反转|有痛点",
       "sampleCount": 1,
       "checkStatus": "单样本观察",
       "framework": [
         "Hook",
         "论证",
+        "痛点",
         "演示",
         "CTA"
       ],
-      "dominantLabel": "演示",
+      "dominantLabel": "论证",
       "shareBucket": "集中",
       "hasReversal": false,
-      "hasPain": false,
+      "hasPain": true,
       "blockWritings": [
         {
-          "label": "演示",
-          "medianRatio": 0.748,
-          "representative": [
-            "演示让工具自动验收游戏功能、排查bug并执行验收任务。",
-            "演示锁屏离开后任务不中断，以及屏幕保护避免桌面内容暴露。"
-          ]
-        },
-        {
           "label": "论证",
-          "medianRatio": 0.176,
+          "medianRatio": 0.676,
           "representative": [
-            "列举四六级、考研、考公、考证、公司培训等适用场景。",
-            "对比以前做学习游戏要构思玩法、查题、测试，耗时大半天。"
+            "解释把模型卸载到内存、借用主厨台子的思路。",
+            "说明独立显卡下主厨和帮厨之间传送带窄，导致帮厨等食材而非做菜。"
           ]
         },
         {
-          "label": "CTA",
-          "medianRatio": 0.045,
+          "label": "演示",
+          "medianRatio": 0.218,
           "representative": [
-            "号召学不进去的人打开电脑控制，为每场考试制作学习游戏。"
+            "演示本地不联网查询财务账密，以及批量读取发票生成表格和报告的隐私用途。",
+            "说明本地模型随时可开火，在高铁、飞机、地下停车场等无网场景也能改PPT。"
           ]
         },
         {
           "label": "Hook",
-          "medianRatio": 0.031,
+          "medianRatio": 0.055,
           "representative": [
-            "用备考刷题半途而废、越学越没劲的共鸣场景开场。"
+            "开场介绍这是一期AIPC科普视频，预告将讲清AI时代选电脑、AIPC跑大模型及本地模型必要性。"
+          ]
+        },
+        {
+          "label": "痛点",
+          "medianRatio": 0.025,
+          "representative": [
+            "提出本地模型不如云端万亿大模型，为什么还要用本地模式的疑问。"
+          ]
+        },
+        {
+          "label": "CTA",
+          "medianRatio": 0.025,
+          "representative": [
+            "引导观众按需求查看配置表、评论区讨论，并点赞收藏关注。"
           ]
         }
       ],
       "hookSamples": [
-        "否定式共鸣开场：连续三句“如果你也和我一样，每次备考刷题总是半途而废，学着学着就没劲了”，先认领失败者身份而非展示成果",
-        "痛点后立刻给解法钩子：“那你可以尝试我这个方法”，制造继续看下去的理由",
-        "成果可视化前置：开口就描述成品是“能探索能互动的 NPC 地图游戏”，用画面感替代功能名词"
+        "标题与开场直接标注“小白必看”，降低理解门槛。",
+        "开场用“及时而且必要”定调，并连续抛出三个问题：AI时代选电脑看什么、AIPC怎么塞下千亿大模型、本地模型能干啥以及是否有必要。",
+        "开头即承诺整理常见电脑配置能跑多大模型的速查表，并用“点好收藏关注赞，我们出发”把资料领取与互动前置。"
       ],
       "reusablePatterns": [
-        "痛点自嘲三连开场：不秀成绩，先复述目标用户的具体失败场景（刷题半途而废、越学越没劲）",
-        "旧方案成本清单化：把旧做法拆成 2-3 个具体动作（构思玩法、搜历年题、反复测试）再收一句“够我折腾大半天”，不报虚假数字也能建立对比",
-        "过程可视化作为信任装置：把“画中画悬浮窗”这类可见进度反复安插在多个演示段落（搜真题时、跑测试时），每次都配一句“瞄一眼就知道”，降低黑箱焦虑",
-        "演示按真实工作流排队而非按功能排队：搭建→找素材→接入→验收→修 bug→无人值守，观众能照着复现顺序",
-        "先讲体验再讲操作：“核心是讲清楚游戏的核心体验和玩法逻辑”，把提示词思路说出来而不是只秀结果",
-        "演示中保留卡点与修复：连续点击测试→画中画定位卡在哪→记录复现步骤→修完再跑，展示失败处理而非只展示成功"
+        "一个生活化总隐喻贯穿全片：厨房=PC，CPU=主厨，GPU=帮厨，内存/显存=备菜台，带宽=传送带，硬盘=冷藏库，模型文件=食材。",
+        "先讲“怎么运行”再讲“怎么选”，把抽象参数落到可感知瓶颈。",
+        "用三个决策指标收束选购：算力、带宽、显存或内存的平衡。",
+        "用“云端下馆子/点外卖 vs 本地在家做饭”建立本地模型的定位，而非绝对优劣。",
+        "用三类高频场景证明必要性：批量生成素材、敏感数据不联网处理、无网环境办公。",
+        "现场演示加算账和对比：0元抽与付费对比、5分钟一条、彻夜批量跑。"
       ],
       "sources": [
         {
-          "itemId": 96,
-          "title": "把你学不进去的知识， 用TRAE Computer Use 变成能探索、能互动的NPC地图游戏。#TRAE#ComputerUse #vibecoding #AI开发",
-          "account": "老麦的工具库",
-          "transferability": 82,
-          "commercial": "疑似"
+          "itemId": 76,
+          "title": "AI时代，如何选电脑？【小白必看】 #AI #秋芝2046 #AIPC #人工智能#前沿科技趋势发布月",
+          "account": "秋芝2046",
+          "transferability": 88,
+          "commercial": "无"
         }
       ],
-      "avgTransferability": 82,
-      "builtAt": "2026-12-12T14:20:03.066Z"
+      "avgTransferability": 88,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
       "id": "card-Hook-主导-论证-偏重-论证-无反转-无痛点",
@@ -1392,85 +982,12 @@
           "itemId": 111,
           "title": "我让豆包agent管理所有项目，这下每天的工作全看明白了… #打工人 #项目管理 #豆包工作任务 #人类对豆包的开发不足百分之一#豆包agent利用豆包agent，把每个项目里散落的数据、文件和待办，完整串成一套可以持续运行的工作系统。",
           "account": "老麦的工具库",
-          "transferability": 82,
+          "transferability": 88,
           "commercial": "疑似"
         }
       ],
-      "avgTransferability": 82,
-      "builtAt": "2026-12-12T14:20:03.066Z"
-    },
-    {
-      "id": "card-Hook-主导-论证-偏重-论证-有反转-无痛点",
-      "title": "Hook 开头 · 以论证为主（偏重） · 论证 收尾 · 有反转 · 无痛点",
-      "signature": "Hook|主导:论证|偏重|论证|有反转|无痛点",
-      "sampleCount": 1,
-      "checkStatus": "单样本观察",
-      "framework": [
-        "Hook",
-        "论证",
-        "演示",
-        "反转"
-      ],
-      "dominantLabel": "论证",
-      "shareBucket": "偏重",
-      "hasReversal": true,
-      "hasPain": false,
-      "blockWritings": [
-        {
-          "label": "论证",
-          "medianRatio": 0.531,
-          "representative": [
-            "解释持续运行模式让AI能调用工具、审视并反复修改作品。",
-            "评价技术变革影响，对比过去门槛并总结创作者审美与想象力的价值。"
-          ]
-        },
-        {
-          "label": "演示",
-          "medianRatio": 0.347,
-          "representative": [
-            "展示复刻巴黎地铁模拟系统并接入实时数据。",
-            "由感知过渡到创造，展示一句提示词生成赛车游戏。"
-          ]
-        },
-        {
-          "label": "反转",
-          "medianRatio": 0.099,
-          "representative": [
-            "先让观众误以为是视频生成模型，再揭示建筑画面由GPT6渲染。"
-          ]
-        },
-        {
-          "label": "Hook",
-          "medianRatio": 0.023,
-          "representative": [
-            "用GPT6发布和内容制作方式转折开场，抓住注意力。"
-          ]
-        }
-      ],
-      "hookSamples": [
-        "首句用“再次杀死比赛”“重大转折”的极端结论直接给立场，不做背景铺垫，4秒内建立信息差",
-        "元叙事自证：“你现在看到这条视频，除了我的声音，素材筛选、画面剪辑到动画设计全部由它完成”，把视频本身变成证据，让观众带着“边看边验真”的心态继续看",
-        "先抛结论后置解释：宣称“内容生产方式重大转折”但不立即说明，制造认知缺口"
-      ],
-      "reusablePatterns": [
-        "自证式案例：让内容本身成为产品的证据（“这条视频就是它做的”），比单纯口播参数更有说服力",
-        "能力分层递进：感知/理解 → 创造/生成 → 可控/可编辑 → 自主/自我迭代，四层各配一个案例，层层加码",
-        "案例梯度设计：从单一机位网球（可验证、低画质要求）到表情细粒度拆解，到复杂系统（游戏、地铁模拟），再到视觉冲击强的建筑渲染，可信度与震撼度交替上升",
-        "先用既有品类锚定观众预期，再打破它（“你以为的视频生成模型” → “其实是可交互三维场景”），用对比凸显差异而非自夸",
-        "第一人称操作叙述配具体参数：一条提示词、持续工作24小时、接入实时数据，把抽象能力落成可感知的量",
-        "从业者身份背书（十几年工业设计）为“我看了有点恍惚”这类主观反应提供可信度"
-      ],
-      "sources": [
-        {
-          "itemId": 50,
-          "title": "OpenAI再次杀死比赛，新模型标志着内容生产方式的重大转折 #玩儿个很新的东西 #人工智能 #OpenAI #抖音前沿科技首发计划 #热点话题",
-          "account": "赛文乔伊",
-          "transferability": 82,
-          "commercial": "待确认"
-        }
-      ],
-      "avgTransferability": 82,
-      "builtAt": "2026-12-12T14:20:03.066Z"
+      "avgTransferability": 88,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
       "id": "card-Hook-主导-演示-集中-CTA-有反转-无痛点",
@@ -1547,93 +1064,729 @@
           "itemId": 72,
           "title": "小豆实测！你要有私人助理了～ #AI #秋芝2046 #小豆 #Agent #小豆竟然可以替人打电话 #抖音精选app",
           "account": "秋芝2046",
-          "transferability": 80,
-          "commercial": "待确认"
+          "transferability": 72,
+          "commercial": "无"
         }
       ],
-      "avgTransferability": 80,
-      "builtAt": "2026-12-12T14:20:03.065Z"
+      "avgTransferability": 72,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
-      "id": "card-Hook-主导-论证-集中-CTA-无反转-有痛点",
-      "title": "Hook 开头 · 以论证为主（集中） · CTA 收尾 · 无反转 · 有痛点",
-      "signature": "Hook|主导:论证|集中|CTA|无反转|有痛点",
+      "id": "card-Hook-主导-演示-集中-CTA-无反转-无痛点",
+      "title": "Hook 开头 · 以演示为主（集中） · CTA 收尾 · 无反转 · 无痛点",
+      "signature": "Hook|主导:演示|集中|CTA|无反转|无痛点",
       "sampleCount": 1,
       "checkStatus": "单样本观察",
       "framework": [
         "Hook",
         "论证",
-        "痛点",
         "演示",
         "CTA"
       ],
-      "dominantLabel": "论证",
+      "dominantLabel": "演示",
       "shareBucket": "集中",
+      "hasReversal": false,
+      "hasPain": false,
+      "blockWritings": [
+        {
+          "label": "演示",
+          "medianRatio": 0.748,
+          "representative": [
+            "演示让工具自动验收游戏功能、排查bug并执行验收任务。",
+            "演示锁屏离开后任务不中断，以及屏幕保护避免桌面内容暴露。"
+          ]
+        },
+        {
+          "label": "论证",
+          "medianRatio": 0.176,
+          "representative": [
+            "列举四六级、考研、考公、考证、公司培训等适用场景。",
+            "对比以前做学习游戏要构思玩法、查题、测试，耗时大半天。"
+          ]
+        },
+        {
+          "label": "CTA",
+          "medianRatio": 0.045,
+          "representative": [
+            "号召学不进去的人打开电脑控制，为每场考试制作学习游戏。"
+          ]
+        },
+        {
+          "label": "Hook",
+          "medianRatio": 0.031,
+          "representative": [
+            "用备考刷题半途而废、越学越没劲的共鸣场景开场。"
+          ]
+        }
+      ],
+      "hookSamples": [
+        "否定式共鸣开场：连续三句“如果你也和我一样，每次备考刷题总是半途而废，学着学着就没劲了”，先认领失败者身份而非展示成果",
+        "痛点后立刻给解法钩子：“那你可以尝试我这个方法”，制造继续看下去的理由",
+        "成果可视化前置：开口就描述成品是“能探索能互动的 NPC 地图游戏”，用画面感替代功能名词"
+      ],
+      "reusablePatterns": [
+        "痛点自嘲三连开场：不秀成绩，先复述目标用户的具体失败场景（刷题半途而废、越学越没劲）",
+        "旧方案成本清单化：把旧做法拆成 2-3 个具体动作（构思玩法、搜历年题、反复测试）再收一句“够我折腾大半天”，不报虚假数字也能建立对比",
+        "过程可视化作为信任装置：把“画中画悬浮窗”这类可见进度反复安插在多个演示段落（搜真题时、跑测试时），每次都配一句“瞄一眼就知道”，降低黑箱焦虑",
+        "演示按真实工作流排队而非按功能排队：搭建→找素材→接入→验收→修 bug→无人值守，观众能照着复现顺序",
+        "先讲体验再讲操作：“核心是讲清楚游戏的核心体验和玩法逻辑”，把提示词思路说出来而不是只秀结果",
+        "演示中保留卡点与修复：连续点击测试→画中画定位卡在哪→记录复现步骤→修完再跑，展示失败处理而非只展示成功"
+      ],
+      "sources": [
+        {
+          "itemId": 96,
+          "title": "把你学不进去的知识， 用TRAE Computer Use 变成能探索、能互动的NPC地图游戏。#TRAE#ComputerUse #vibecoding #AI开发",
+          "account": "老麦的工具库",
+          "transferability": 72,
+          "commercial": "无"
+        }
+      ],
+      "avgTransferability": 72,
+      "builtAt": "2026-12-12T14:57:29.363Z"
+    },
+    {
+      "id": "card-Hook-主导-演示-集中-演示-无反转-无痛点",
+      "title": "Hook 开头 · 以演示为主（集中） · 演示 收尾 · 无反转 · 无痛点",
+      "signature": "Hook|主导:演示|集中|演示|无反转|无痛点",
+      "sampleCount": 1,
+      "checkStatus": "单样本观察",
+      "framework": [
+        "Hook",
+        "演示"
+      ],
+      "dominantLabel": "演示",
+      "shareBucket": "集中",
+      "hasReversal": false,
+      "hasPain": false,
+      "blockWritings": [
+        {
+          "label": "演示",
+          "medianRatio": 0.754,
+          "representative": [
+            "展示智能轮椅的L2级辅助驾驶及语音导航前往办公位。"
+          ]
+        },
+        {
+          "label": "Hook",
+          "medianRatio": 0.246,
+          "representative": [
+            "以想喝瑞幸并出发前往作为开场钩子。"
+          ]
+        }
+      ],
+      "hookSamples": [
+        "第一人称日常欲望开场：「我想喝杯瑞信（瑞幸）」，把观众代入一个具体、低成本、人人有共鸣的目标",
+        "出发式播报「正在前往瑞幸咖啡」，模仿车机导航语气，在观众还不知道这是什么产品时就先给出「它在自主行驶」的错觉",
+        "标题用「霍金看了都得惊掉下巴」+🤣 做夸张反差，把辅助器具从同情框架拉到猎奇/玩梗框架"
+      ],
+      "reusablePatterns": [
+        "用「想喝咖啡/想拿快递/想去楼下」这类微小生活目标作为演示脚本的驱动力，而不是罗列参数",
+        "借用成熟品类的等级术语（L2、自动泊车等）描述自己产品，靠术语错位制造反差与记忆点",
+        "让机器语音、界面原声承担解说功能，减少口播和字幕成本，同时增强「真实运行」的可信感",
+        "开头 3 秒内先给目的地播报、后给产品定义，把最反差的身份揭示放在 8 秒左右",
+        "总时长控制在 30 秒上下，只演示一条完整任务链，不堆功能"
+      ],
+      "sources": [
+        {
+          "itemId": 63,
+          "title": "霍金看了都得惊掉下巴🤣 #玩儿个很新的东西 #人工智能 #机器人 #智能出行 #黑科技",
+          "account": "赛文乔伊",
+          "transferability": 55,
+          "commercial": "无"
+        }
+      ],
+      "avgTransferability": 55,
+      "builtAt": "2026-12-12T14:57:29.361Z"
+    },
+    {
+      "id": "card-Hook-主导-演示-分散-CTA-有反转-无痛点",
+      "title": "Hook 开头 · 以演示为主（分散） · CTA 收尾 · 有反转 · 无痛点",
+      "signature": "Hook|主导:演示|分散|CTA|有反转|无痛点",
+      "sampleCount": 1,
+      "checkStatus": "单样本观察",
+      "framework": [
+        "Hook",
+        "CTA",
+        "论证",
+        "演示",
+        "反转"
+      ],
+      "dominantLabel": "演示",
+      "shareBucket": "分散",
+      "hasReversal": true,
+      "hasPain": false,
+      "blockWritings": [
+        {
+          "label": "演示",
+          "medianRatio": 0.479,
+          "representative": [
+            "增加难度实测可拖拽组件拼接应用，展示整体可用性和零失误表现。",
+            "实测办公任务模式，从社交媒体链接抓取内容并生成看板与翻译文档。"
+          ]
+        },
+        {
+          "label": "论证",
+          "medianRatio": 0.379,
+          "representative": [
+            "介绍火山引擎此次上新的多模态与音频等模型矩阵及能力。",
+            "重点说明Seed2.1的定位、跑分表现和综合成本价格。"
+          ]
+        },
+        {
+          "label": "反转",
+          "medianRatio": 0.064,
+          "representative": [
+            "展示翻车时刻：3D数字孪生项目仍有不少bug，开发能力与顶尖模型有差距。"
+          ]
+        },
+        {
+          "label": "Hook",
+          "medianRatio": 0.058,
+          "representative": [
+            "以豆包和火山引擎新模型发布切入，抛出国产模型是否进入生产级AI时代的问题，并预告已内测。"
+          ]
+        },
+        {
+          "label": "CTA",
+          "medianRatio": 0.02,
+          "representative": [
+            "结尾引导点赞关注并告别。",
+            "引导收藏点赞，预告进入实测效果展示。"
+          ]
+        }
+      ],
+      "hookSamples": [
+        "用“朋友们该重新认识豆包了”制造认知刷新感",
+        "以火山引擎“一大堆新模型”和“超越Office4.6的Seed2.1”制造信息密度与权威感",
+        "直接抛出“国产模型是否正式进入生产级AI时代”的问题，把产品实测升级为行业判断"
+      ],
+      "reusablePatterns": [
+        "悬念式实测：先抛行业级问题，再承诺用真实内测回答",
+        "多场景压力测试：把同一能力放进工具调用、代码生成、视觉入库、办公任务等不同任务中反复验证",
+        "递进加难度：先100个前端组件PRD，再加可拖拽组件拼接应用，用任务升级展示能力边界",
+        "主动暴露短板：在夸赞后插入上下文限制和翻车案例，降低广告感、增强可信度",
+        "成本锚点：在能力展示前交代综合成本，让“能不能干活”同时变成“值不值得用”",
+        "生态升华：把单模型能力接到豆包、飞书、扣子、车机等国民产品上，放大普通人的可使用性"
+      ],
+      "sources": [
+        {
+          "itemId": 85,
+          "title": "豆包能正经干活了？最新Seed2.1 Pro 实测 #秋芝2046 #豆包大模型 #Seed #前沿科技趋势发布月 #AI新星计划",
+          "account": "秋芝2046",
+          "transferability": 55,
+          "commercial": "待确认"
+        }
+      ],
+      "avgTransferability": 55,
+      "builtAt": "2026-12-12T14:57:29.363Z"
+    },
+    {
+      "id": "card-Hook-主导-演示-分散-论证-有反转-无痛点",
+      "title": "Hook 开头 · 以演示为主（分散） · 论证 收尾 · 有反转 · 无痛点",
+      "signature": "Hook|主导:演示|分散|论证|有反转|无痛点",
+      "sampleCount": 1,
+      "checkStatus": "单样本观察",
+      "framework": [
+        "Hook",
+        "论证",
+        "演示",
+        "反转",
+        "CTA"
+      ],
+      "dominantLabel": "演示",
+      "shareBucket": "分散",
+      "hasReversal": true,
+      "hasPain": false,
+      "blockWritings": [
+        {
+          "label": "演示",
+          "medianRatio": 0.468,
+          "representative": [
+            "展示一段镖局题材片段，呈现人物冲突、台词和节奏。",
+            "展示只给一个设定就自动生成30集剧本并审稿标出问题。"
+          ]
+        },
+        {
+          "label": "论证",
+          "medianRatio": 0.297,
+          "representative": [
+            "总结宣称掌管AI短剧的神已经来了。",
+            "说明双十一期间生成正片最低每秒0.16元。"
+          ]
+        },
+        {
+          "label": "Hook",
+          "medianRatio": 0.143,
+          "representative": [
+            "用宝妈、网约车司机等普通人拍出40亿播放短剧和百万收益制造反差开场。"
+          ]
+        },
+        {
+          "label": "反转",
+          "medianRatio": 0.047,
+          "representative": [
+            "揭示刚才只是预演，正片一帧未生成，分镜和小片即可看完整集节奏。"
+          ]
+        },
+        {
+          "label": "CTA",
+          "medianRatio": 0.044,
+          "representative": [
+            "号召有小说或故事的人现在一个人就能把它拍成剧。"
+          ]
+        }
+      ],
+      "hookSamples": [
+        "用身份反差开场：宝妈、网约车司机、送货师傅、50多岁大哥，全部“从来没拍过戏”，与“40亿播放、400到1000万收益”形成强落差。",
+        "先抛“无法想象”“竟然”这类预设不可能的语气词，把观众拉到质疑位置，再用数字压过去。",
+        "补一句“一个真人演员都没有”，把反差从人的身份升级到制作方式的颠覆。"
+      ],
+      "reusablePatterns": [
+        "先给“像成片”的效果，再揭穿它只是低成本预演——用预期违背把观众的注意力从“效果好不好”切换到“成本有多低”。",
+        "把成本对比做成可感知的单位换算：花8秒视频的积分 vs 换1分30秒正片的验证，落到“不到一成成本先验证一遍”。",
+        "分级生成漏斗式演示：3D导演台调场景机位（零积分）→ 智能预演 → 480p样片 → 最终正片，逐级确认再付费，降低决策风险。",
+        "用“最炸裂的一段”做转场提示，明确告诉观众接下来要看什么，减少演示段落流失。",
+        "把工具能力逐一对应到具体工种动词上：写剧本、审稿标问题、识别角色道具入资产库、改一处全剧联动、调机位，让抽象功能变成可视动作。",
+        "福利叠加收尾：省钱 + 参赛 + 单平台全流程，把“要不要试”变成“不试就亏”。"
+      ],
+      "sources": [
+        {
+          "itemId": 62,
+          "title": "成本暴降近九成，即梦短剧工作室让AI短剧有了自己的制片场 #AI工具#即梦短剧工作室#即梦AI#即梦掌管AI短剧的神#AI短剧",
+          "account": "赛文乔伊",
+          "transferability": 55,
+          "commercial": "无"
+        }
+      ],
+      "avgTransferability": 55,
+      "builtAt": "2026-12-12T14:57:29.363Z"
+    },
+    {
+      "id": "card-Hook-主导-论证-偏重-论证-有反转-无痛点",
+      "title": "Hook 开头 · 以论证为主（偏重） · 论证 收尾 · 有反转 · 无痛点",
+      "signature": "Hook|主导:论证|偏重|论证|有反转|无痛点",
+      "sampleCount": 1,
+      "checkStatus": "单样本观察",
+      "framework": [
+        "Hook",
+        "论证",
+        "演示",
+        "反转"
+      ],
+      "dominantLabel": "论证",
+      "shareBucket": "偏重",
+      "hasReversal": true,
+      "hasPain": false,
+      "blockWritings": [
+        {
+          "label": "论证",
+          "medianRatio": 0.531,
+          "representative": [
+            "解释持续运行模式让AI能调用工具、审视并反复修改作品。",
+            "评价技术变革影响，对比过去门槛并总结创作者审美与想象力的价值。"
+          ]
+        },
+        {
+          "label": "演示",
+          "medianRatio": 0.347,
+          "representative": [
+            "展示复刻巴黎地铁模拟系统并接入实时数据。",
+            "由感知过渡到创造，展示一句提示词生成赛车游戏。"
+          ]
+        },
+        {
+          "label": "反转",
+          "medianRatio": 0.099,
+          "representative": [
+            "先让观众误以为是视频生成模型，再揭示建筑画面由GPT6渲染。"
+          ]
+        },
+        {
+          "label": "Hook",
+          "medianRatio": 0.023,
+          "representative": [
+            "用GPT6发布和内容制作方式转折开场，抓住注意力。"
+          ]
+        }
+      ],
+      "hookSamples": [
+        "首句用“再次杀死比赛”“重大转折”的极端结论直接给立场，不做背景铺垫，4秒内建立信息差",
+        "元叙事自证：“你现在看到这条视频，除了我的声音，素材筛选、画面剪辑到动画设计全部由它完成”，把视频本身变成证据，让观众带着“边看边验真”的心态继续看",
+        "先抛结论后置解释：宣称“内容生产方式重大转折”但不立即说明，制造认知缺口"
+      ],
+      "reusablePatterns": [
+        "自证式案例：让内容本身成为产品的证据（“这条视频就是它做的”），比单纯口播参数更有说服力",
+        "能力分层递进：感知/理解 → 创造/生成 → 可控/可编辑 → 自主/自我迭代，四层各配一个案例，层层加码",
+        "案例梯度设计：从单一机位网球（可验证、低画质要求）到表情细粒度拆解，到复杂系统（游戏、地铁模拟），再到视觉冲击强的建筑渲染，可信度与震撼度交替上升",
+        "先用既有品类锚定观众预期，再打破它（“你以为的视频生成模型” → “其实是可交互三维场景”），用对比凸显差异而非自夸",
+        "第一人称操作叙述配具体参数：一条提示词、持续工作24小时、接入实时数据，把抽象能力落成可感知的量",
+        "从业者身份背书（十几年工业设计）为“我看了有点恍惚”这类主观反应提供可信度"
+      ],
+      "sources": [
+        {
+          "itemId": 50,
+          "title": "OpenAI再次杀死比赛，新模型标志着内容生产方式的重大转折 #玩儿个很新的东西 #人工智能 #OpenAI #抖音前沿科技首发计划 #热点话题",
+          "account": "赛文乔伊",
+          "transferability": 55,
+          "commercial": "无"
+        }
+      ],
+      "avgTransferability": 55,
+      "builtAt": "2026-12-12T14:57:29.363Z"
+    },
+    {
+      "id": "card-Hook-主导-论证-高度集中-论证-无反转-有痛点",
+      "title": "Hook 开头 · 以论证为主（高度集中） · 论证 收尾 · 无反转 · 有痛点",
+      "signature": "Hook|主导:论证|高度集中|论证|无反转|有痛点",
+      "sampleCount": 1,
+      "checkStatus": "单样本观察",
+      "framework": [
+        "Hook",
+        "论证",
+        "痛点"
+      ],
+      "dominantLabel": "论证",
+      "shareBucket": "高度集中",
       "hasReversal": false,
       "hasPain": true,
       "blockWritings": [
         {
           "label": "论证",
-          "medianRatio": 0.676,
+          "medianRatio": 0.915,
           "representative": [
-            "解释把模型卸载到内存、借用主厨台子的思路。",
-            "说明独立显卡下主厨和帮厨之间传送带窄，导致帮厨等食材而非做菜。"
-          ]
-        },
-        {
-          "label": "演示",
-          "medianRatio": 0.218,
-          "representative": [
-            "演示本地不联网查询财务账密，以及批量读取发票生成表格和报告的隐私用途。",
-            "说明本地模型随时可开火，在高铁、飞机、地下停车场等无网场景也能改PPT。"
+            "引入GTC大会，介绍第一项发布NVQ量子计算与GPU连接系统。",
+            "说明NVQ如何实现协同、纠错，并用合作厂商与老黄表态证明其影响。"
           ]
         },
         {
           "label": "Hook",
-          "medianRatio": 0.055,
+          "medianRatio": 0.045,
           "representative": [
-            "开场介绍这是一期AIPC科普视频，预告将讲清AI时代选电脑、AIPC跑大模型及本地模型必要性。"
+            "用夸张语气点出英伟达干了三件足以改变科技史的事，吸引注意。"
           ]
         },
         {
           "label": "痛点",
-          "medianRatio": 0.025,
+          "medianRatio": 0.041,
           "representative": [
-            "提出本地模型不如云端万亿大模型，为什么还要用本地模式的疑问。"
-          ]
-        },
-        {
-          "label": "CTA",
-          "medianRatio": 0.025,
-          "representative": [
-            "引导观众按需求查看配置表、评论区讨论，并点赞收藏关注。"
+            "指出现有量子计算结果回传分析速度慢、误差高、协同效率低。"
           ]
         }
       ],
       "hookSamples": [
-        "标题与开场直接标注“小白必看”，降低理解门槛。",
-        "开场用“及时而且必要”定调，并连续抛出三个问题：AI时代选电脑看什么、AIPC怎么塞下千亿大模型、本地模型能干啥以及是否有必要。",
-        "开头即承诺整理常见电脑配置能跑多大模型的速查表，并用“点好收藏关注赞，我们出发”把资料领取与互动前置。"
+        "开场即结果前置：'太炸裂了'+'数小时之前'制造时效紧迫感",
+        "用'三件足以改变人类科技史的事'做量化悬念，先给数量不给内容，逼观众看到底",
+        "借老黄标志性皮夹克和'AI版曼哈顿计划'这种强对比说法，把发布会包装成历史事件"
       ],
       "reusablePatterns": [
-        "一个生活化总隐喻贯穿全片：厨房=PC，CPU=主厨，GPU=帮厨，内存/显存=备菜台，带宽=传送带，硬盘=冷藏库，模型文件=食材。",
-        "先讲“怎么运行”再讲“怎么选”，把抽象参数落到可感知瓶颈。",
-        "用三个决策指标收束选购：算力、带宽、显存或内存的平衡。",
-        "用“云端下馆子/点外卖 vs 本地在家做饭”建立本地模型的定位，而非绝对优劣。",
-        "用三类高频场景证明必要性：批量生成素材、敏感数据不联网处理、无网环境办公。",
-        "现场演示加算账和对比：0元抽与付费对比、5分钟一条、彻夜批量跑。"
+        "三箭齐发式清单结构：开头承诺N件事，正文按序号逐条兑现，结尾再合并回一个更大的概念",
+        "单条发布固定四拍：这是什么—过去痛在哪—现在怎么解—谁背书/谁表态",
+        "用'简单理解就是……'把专业名词翻译成生活比喻（量子高速公路、信号塔塞进小型AI超算）",
+        "用具体合作方数量做可信度锚点（17家量子厂商、9个国家实验室、7台超算）",
+        "结尾用短句排比（天空在传输/地面在推理/能源在驱动）把技术罗列抬成世界观"
       ],
       "sources": [
         {
-          "itemId": 76,
-          "title": "AI时代，如何选电脑？【小白必看】 #AI #秋芝2046 #AIPC #人工智能#前沿科技趋势发布月",
-          "account": "秋芝2046",
-          "transferability": 80,
-          "commercial": "待确认"
+          "itemId": 48,
+          "title": "英伟达GTC大会三箭齐发，从量子芯片、6G基建再到AI工厂 #人工智能 #科技热点 #英伟达 #玩儿个很新的东西 #科技",
+          "account": "赛文乔伊",
+          "transferability": 35,
+          "commercial": "无"
         }
       ],
-      "avgTransferability": 80,
-      "builtAt": "2026-12-12T14:20:03.065Z"
+      "avgTransferability": 35,
+      "builtAt": "2026-12-12T14:57:29.362Z"
+    },
+    {
+      "id": "card-Hook-主导-论证-偏重-CTA-有反转-无痛点",
+      "title": "Hook 开头 · 以论证为主（偏重） · CTA 收尾 · 有反转 · 无痛点",
+      "signature": "Hook|主导:论证|偏重|CTA|有反转|无痛点",
+      "sampleCount": 1,
+      "checkStatus": "单样本观察",
+      "framework": [
+        "Hook",
+        "论证",
+        "演示",
+        "反转",
+        "CTA"
+      ],
+      "dominantLabel": "论证",
+      "shareBucket": "偏重",
+      "hasReversal": true,
+      "hasPain": false,
+      "blockWritings": [
+        {
+          "label": "论证",
+          "medianRatio": 0.527,
+          "representative": [
+            "发布免费业务词典，说明如何让企业更懂自身业务。",
+            "介绍开放权重模型，以性能和成本对比论证“用得起”。"
+          ]
+        },
+        {
+          "label": "演示",
+          "medianRatio": 0.317,
+          "representative": [
+            "现场演示能预判白球轨迹并投影教学、还能点评打法的智能台球系统。",
+            "继续演示可组装AI员工小票、FE模拟器和语音抓娃娃机等AI原型。"
+          ]
+        },
+        {
+          "label": "反转",
+          "medianRatio": 0.072,
+          "representative": [
+            "用两年前后对比完成认知反转：想象力从补习短板变成唯一门槛。",
+            "转折到真正稀缺的是人想让AI实现什么，并断言想象力时代已开始。"
+          ]
+        },
+        {
+          "label": "Hook",
+          "medianRatio": 0.069,
+          "representative": [
+            "用花近两万门票、飞20小时租特斯拉的夸张经历开场，抛出带你看程序员为何聚集于此的钩子。"
+          ]
+        },
+        {
+          "label": "CTA",
+          "medianRatio": 0.015,
+          "representative": [
+            "引导关注账号，承诺持续解读前沿科技。"
+          ]
+        }
+      ],
+      "hookSamples": [
+        "先抛可感知的夸张投入：近2万元门票、飞20小时、租带FSD的特斯拉开去拉斯维加斯，建立“我替你跑一趟”的代理感。",
+        "自我怀疑式反差：来之前觉得这帮开发者疯了，制造观点冲突。",
+        "利益承诺加悬念：带你亲眼看看全世界的程序员到底为什么聚集于此。"
+      ],
+      "reusablePatterns": [
+        "代价型开场：用可验证的时间、路程、门票或准备成本建立“我替观众到场”的代理感，再抛出现场悬念。",
+        "信息差承诺：先否定显而易见的答案，例如“答案不全在主会场大屏”，把观众引向场馆原型和细节。",
+        "原型串联法：连续展示3个以上可操作演示，每个演示回答“它替人做了哪一步”，最后用一句话归纳共同能力。",
+        "发布内容四链拆解：把复杂发布会压缩成“造得快、用得起、懂得懂、管得住”四条线，每条配一个演示或数字。",
+        "数字对比三段式：用过去、现在、带AI后的代码行数对比，或用速度与成本对比，让抽象效率变得可感知。",
+        "比喻加实验解释安全：用火车头、道岔、信号灯比喻Agent边界，再讲一个越界实验故事，降低理解门槛。"
+      ],
+      "sources": [
+        {
+          "itemId": 52,
+          "title": "飞越半个地球深入美国AI春晚现场，人类进入想象力时代 #玩儿个很新的东西 #抖音前沿科技首发计划 #人工智能 #科技热点 #大数据让我们相遇",
+          "account": "赛文乔伊",
+          "transferability": 35,
+          "commercial": "疑似"
+        }
+      ],
+      "avgTransferability": 35,
+      "builtAt": "2026-12-12T14:57:29.362Z"
+    },
+    {
+      "id": "card-Hook-主导-论证-高度集中-CTA-有反转-无痛点",
+      "title": "Hook 开头 · 以论证为主（高度集中） · CTA 收尾 · 有反转 · 无痛点",
+      "signature": "Hook|主导:论证|高度集中|CTA|有反转|无痛点",
+      "sampleCount": 1,
+      "checkStatus": "单样本观察",
+      "framework": [
+        "Hook",
+        "论证",
+        "反转",
+        "CTA"
+      ],
+      "dominantLabel": "论证",
+      "shareBucket": "高度集中",
+      "hasReversal": true,
+      "hasPain": false,
+      "blockWritings": [
+        {
+          "label": "论证",
+          "medianRatio": 0.821,
+          "representative": [
+            "拆解亚历山大王长文三步，说明AI将全面超越人类并能自我加速。",
+            "用辞职后市值蒸发、回归后暴涨和马斯克转发等市场反应证明老黄的关键性。"
+          ]
+        },
+        {
+          "label": "反转",
+          "medianRatio": 0.096,
+          "representative": [
+            "转折指出老黄回归同时面临调查与合规枷锁，并以谦卑表态收束人物动机。"
+          ]
+        },
+        {
+          "label": "CTA",
+          "medianRatio": 0.065,
+          "representative": [
+            "向观众提问老黄回归第一刀会砍向哪里，并用市值反差收尾。"
+          ]
+        },
+        {
+          "label": "Hook",
+          "medianRatio": 0.018,
+          "representative": [
+            "用“细思极恐”抛出黄仁勋回归真相的悬念。"
+          ]
+        }
+      ],
+      "hookSamples": [
+        "标题直接抛“黄仁勋回归的真相”，用“真相”制造信息差",
+        "开场2秒内加“细思极恐呀”，把人物新闻转成悬念叙事",
+        "用“皮夹克”这一强识别符号快速建立人物画面"
+      ],
+      "reusablePatterns": [
+        "悬念标题+开场“细思极恐/真相”式信息差钩子",
+        "用“市场投票”做证据链：关键人物离开与回归对应的市值、股价、董事会动作、名人转发",
+        "借权威长文做三步递进拆解：先立“人类智力天花板”，再讲“缺供血血管”，最后推到“AI自我加速”",
+        "把抽象概念转译成可感知比喻（水管/血管），再绑定具体资源（算力）和具体公司（英伟达）",
+        "先造神再上枷锁：在强人叙事末尾加入调查、合规、谦卑表态，避免单薄吹捧",
+        "结尾用二选一/开放式提问引导评论，再用数字反差复述核心记忆点"
+      ],
+      "sources": [
+        {
+          "itemId": 57,
+          "title": "黄仁勋回归的真相，超级智能的奇点时刻已至 #黄仁勋 #人工智能 #Vibe知识大赏 #热点追踪 #英伟达",
+          "account": "赛文乔伊",
+          "transferability": 35,
+          "commercial": "无"
+        }
+      ],
+      "avgTransferability": 35,
+      "builtAt": "2026-12-12T14:57:29.362Z"
+    },
+    {
+      "id": "card-Hook-主导-演示-分散-反转-有反转-无痛点",
+      "title": "Hook 开头 · 以演示为主（分散） · 反转 收尾 · 有反转 · 无痛点",
+      "signature": "Hook|主导:演示|分散|反转|有反转|无痛点",
+      "sampleCount": 1,
+      "checkStatus": "单样本观察",
+      "framework": [
+        "Hook",
+        "演示",
+        "论证",
+        "反转"
+      ],
+      "dominantLabel": "演示",
+      "shareBucket": "分散",
+      "hasReversal": true,
+      "hasPain": false,
+      "blockWritings": [
+        {
+          "label": "演示",
+          "medianRatio": 0.455,
+          "representative": [
+            "用停车场实拍展示车位推荐、一键自动泊车和视角变化。",
+            "用多伦多街头实拍展示屏幕中的电车和行人随现实同步生成。"
+          ]
+        },
+        {
+          "label": "论证",
+          "medianRatio": 0.252,
+          "representative": [
+            "拆解V15的感知模型与扩散生成模型，强调车机实时生成并共用同一套感知。"
+          ]
+        },
+        {
+          "label": "反转",
+          "medianRatio": 0.18,
+          "representative": [
+            "从技术演示转向碳基与硅基意识讨论，用车辆表现收束到“欢迎来到起点”。"
+          ]
+        },
+        {
+          "label": "Hook",
+          "medianRatio": 0.112,
+          "representative": [
+            "用马斯克连发三条推文和“欢迎来到起点”制造悬念，抛出他到底看到了什么。"
+          ]
+        }
+      ],
+      "hookSamples": [
+        "名人＋时间密度开场：“过去12小时连发三条推文”，用动作密度制造事件感",
+        "三条推文各抛一个信息点（超级智能、25倍、硅基意识），信息量前置但不解释",
+        "点出前两条结尾是同一句话“欢迎来到起点”，用重复暗号制造神秘感"
+      ],
+      "reusablePatterns": [
+        "悬念三件套：名人连续动作＋一句被重复的暗号＋一个未解答的提问",
+        "证据前置：先放最反直觉的实拍对比（看不清的现实 vs 看得清的屏幕），原理留到后面",
+        "“怎么做到的”作为分段转场句，把演示段无缝接到原理解析段",
+        "参数具象化：不说“算力强”，而说“3亿参数驾驶模型／10亿参数扩散模型／一次8张图／每秒36帧／只占车机芯片1/3个加速单元”，用可感知的数字替代形容词",
+        "能力递进三级：能看（感知可视化）→ 能认（识别电车行人）→ 能操作（车位推荐＋一键泊车），每级换一个实拍场景",
+        "结尾回扣开场金句，把整条视频收成一个可被转述的观点句"
+      ],
+      "sources": [
+        {
+          "itemId": 58,
+          "title": "FSD大幅度进化的背后，马斯克的超级智能时刻 #人工智能 #马斯克 #特斯拉FSD #Vibe知识大赏 #科技热点",
+          "account": "赛文乔伊",
+          "transferability": 35,
+          "commercial": "无"
+        }
+      ],
+      "avgTransferability": 35,
+      "builtAt": "2026-12-12T14:57:29.363Z"
+    },
+    {
+      "id": "card-Hook-主导-演示-偏重-论证-无反转-无痛点",
+      "title": "Hook 开头 · 以演示为主（偏重） · 论证 收尾 · 无反转 · 无痛点",
+      "signature": "Hook|主导:演示|偏重|论证|无反转|无痛点",
+      "sampleCount": 1,
+      "checkStatus": "单样本观察",
+      "framework": [
+        "Hook",
+        "演示",
+        "论证"
+      ],
+      "dominantLabel": "演示",
+      "shareBucket": "偏重",
+      "hasReversal": false,
+      "hasPain": false,
+      "blockWritings": [
+        {
+          "label": "演示",
+          "medianRatio": 0.532,
+          "representative": [
+            "展示豆包语音模型克隆声音、拟人表达与演唱能力",
+            "演示多主体分别动作和镜头之间自然迅速的切换衔接"
+          ]
+        },
+        {
+          "label": "论证",
+          "medianRatio": 0.442,
+          "representative": [
+            "概括新模型在多镜头叙事、多动作、运镜和真实感上的能力及应用行业",
+            "说明AI视频商业化进入正轨，电商广告可投放、游戏视频已上线可用"
+          ]
+        },
+        {
+          "label": "Hook",
+          "medianRatio": 0.026,
+          "representative": [
+            "用AI演技水平超过多数流量演员的判断吸引注意"
+          ]
+        }
+      ],
+      "hookSamples": [
+        "用“流量明星颤抖吧”制造职业对比和争议感，先给强结论再展示证据",
+        "把抽象的AI视频能力拟人化为“演技”，用“已经超过多数流量演员”降低理解门槛并激发讨论",
+        "开头直接说“给大家看一下现在AI的演技”，用口语化邀请引导观众进入演示"
+      ],
+      "reusablePatterns": [
+        "争议性职业对比钩子：先抛“AI超过某类从业者”的强判断，再用具体演示承接，适合AI能力类选题",
+        "情绪化微剧情演示法：把模型能力拆成“告别、假装坚强、看对方走远、拿起定情信物”等可感知动作和情绪，而不是只讲参数",
+        "能力清单逐项配演示：多镜头叙事、多动作、环绕跟拍运镜、多主体分别动作、镜头切换、运动稳定性，每项都给对应画面或说明",
+        "发布信息锚点：明确“11号、2025火山引擎春季Force原动力大会、豆包视频生成模型1.0pro”，让内容具备新闻性和可信锚点",
+        "商业化落地证明：不只说“很强”，而说电商广告已可投放、游戏视频已上线可用，把能力转成使用场景",
+        "能力横向扩展结构：视频生成→多模态检测审核→GUI操作→语音克隆演唱→双人播客，形成“模型家族整体升级”的完整叙事"
+      ],
+      "sources": [
+        {
+          "itemId": 93,
+          "title": "流量明星颤抖吧，现在AI的演技越来越逼真了！ #豆包大模型 #豆包新模型登顶全球视频竞技榜 #2025春季Force原动力大会 #火山引擎 这次豆包大模型家族也进行了整体升级，发布的豆包大模型1.6在各项能力测试中均有了突破。",
+          "account": "老麦的工具库",
+          "transferability": 35,
+          "commercial": "疑似"
+        }
+      ],
+      "avgTransferability": 35,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
       "id": "card-Hook-主导-论证-偏重-CTA-有反转-有痛点",
@@ -1717,238 +1870,85 @@
           "itemId": 100,
           "title": "翻出了我十年前立的Flag，我发现我是真能折腾… 这次给自己做了两本十年手账，回看当年的自己，兜里没多少钱，Flag却立得一个比一个大。有没有都完成了不敢说，但当年那个劲头，现在还挺怀念的。#豆包结算清单 #豆包帮我人生读档 #豆包工作 #flag",
           "account": "老麦的工具库",
-          "transferability": 80,
+          "transferability": 35,
           "commercial": "疑似"
         }
       ],
-      "avgTransferability": 80,
-      "builtAt": "2026-12-12T14:20:03.066Z"
+      "avgTransferability": 35,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     },
     {
-      "id": "card-Hook-主导-论证-高度集中-论证-无反转-有痛点",
-      "title": "Hook 开头 · 以论证为主（高度集中） · 论证 收尾 · 无反转 · 有痛点",
-      "signature": "Hook|主导:论证|高度集中|论证|无反转|有痛点",
+      "id": "card-Hook-主导-论证-集中-论证-有反转-无痛点",
+      "title": "Hook 开头 · 以论证为主（集中） · 论证 收尾 · 有反转 · 无痛点",
+      "signature": "Hook|主导:论证|集中|论证|有反转|无痛点",
       "sampleCount": 1,
       "checkStatus": "单样本观察",
       "framework": [
         "Hook",
-        "论证",
-        "痛点"
-      ],
-      "dominantLabel": "论证",
-      "shareBucket": "高度集中",
-      "hasReversal": false,
-      "hasPain": true,
-      "blockWritings": [
-        {
-          "label": "论证",
-          "medianRatio": 0.915,
-          "representative": [
-            "引入GTC大会，介绍第一项发布NVQ量子计算与GPU连接系统。",
-            "说明NVQ如何实现协同、纠错，并用合作厂商与老黄表态证明其影响。"
-          ]
-        },
-        {
-          "label": "Hook",
-          "medianRatio": 0.045,
-          "representative": [
-            "用夸张语气点出英伟达干了三件足以改变科技史的事，吸引注意。"
-          ]
-        },
-        {
-          "label": "痛点",
-          "medianRatio": 0.041,
-          "representative": [
-            "指出现有量子计算结果回传分析速度慢、误差高、协同效率低。"
-          ]
-        }
-      ],
-      "hookSamples": [
-        "开场即结果前置：'太炸裂了'+'数小时之前'制造时效紧迫感",
-        "用'三件足以改变人类科技史的事'做量化悬念，先给数量不给内容，逼观众看到底",
-        "借老黄标志性皮夹克和'AI版曼哈顿计划'这种强对比说法，把发布会包装成历史事件"
-      ],
-      "reusablePatterns": [
-        "三箭齐发式清单结构：开头承诺N件事，正文按序号逐条兑现，结尾再合并回一个更大的概念",
-        "单条发布固定四拍：这是什么—过去痛在哪—现在怎么解—谁背书/谁表态",
-        "用'简单理解就是……'把专业名词翻译成生活比喻（量子高速公路、信号塔塞进小型AI超算）",
-        "用具体合作方数量做可信度锚点（17家量子厂商、9个国家实验室、7台超算）",
-        "结尾用短句排比（天空在传输/地面在推理/能源在驱动）把技术罗列抬成世界观"
-      ],
-      "sources": [
-        {
-          "itemId": 48,
-          "title": "英伟达GTC大会三箭齐发，从量子芯片、6G基建再到AI工厂 #人工智能 #科技热点 #英伟达 #玩儿个很新的东西 #科技",
-          "account": "赛文乔伊",
-          "transferability": 78,
-          "commercial": "待确认"
-        }
-      ],
-      "avgTransferability": 78,
-      "builtAt": "2026-12-12T14:20:03.065Z"
-    },
-    {
-      "id": "card-Hook-主导-论证-偏重-CTA-有反转-无痛点",
-      "title": "Hook 开头 · 以论证为主（偏重） · CTA 收尾 · 有反转 · 无痛点",
-      "signature": "Hook|主导:论证|偏重|CTA|有反转|无痛点",
-      "sampleCount": 1,
-      "checkStatus": "单样本观察",
-      "framework": [
-        "Hook",
-        "论证",
         "演示",
-        "反转",
-        "CTA"
+        "论证",
+        "反转"
       ],
       "dominantLabel": "论证",
-      "shareBucket": "偏重",
+      "shareBucket": "集中",
       "hasReversal": true,
       "hasPain": false,
       "blockWritings": [
         {
           "label": "论证",
-          "medianRatio": 0.527,
+          "medianRatio": 0.653,
           "representative": [
-            "发布免费业务词典，说明如何让企业更懂自身业务。",
-            "介绍开放权重模型，以性能和成本对比论证“用得起”。"
-          ]
-        },
-        {
-          "label": "演示",
-          "medianRatio": 0.317,
-          "representative": [
-            "现场演示能预判白球轨迹并投影教学、还能点评打法的智能台球系统。",
-            "继续演示可组装AI员工小票、FE模拟器和语音抓娃娃机等AI原型。"
+            "说明这是心灵感应产品，可从大脑读取信号并转化为操作指令。",
+            "展望脑控擎天柱机器人，未来可代替身体工作、跑腿甚至旅行。"
           ]
         },
         {
           "label": "反转",
-          "medianRatio": 0.072,
+          "medianRatio": 0.136,
           "representative": [
-            "用两年前后对比完成认知反转：想象力从补习短板变成唯一门槛。",
-            "转折到真正稀缺的是人想让AI实现什么，并断言想象力时代已开始。"
+            "反转公众认知，指出马斯克不只是卖车造火箭而是在定义新赛道。",
+            "借马斯克之口把Blindsight从恢复视力反转为升级人类视觉系统。"
           ]
         },
-        {
-          "label": "Hook",
-          "medianRatio": 0.069,
-          "representative": [
-            "用花近两万门票、飞20小时租特斯拉的夸张经历开场，抛出带你看程序员为何聚集于此的钩子。"
-          ]
-        },
-        {
-          "label": "CTA",
-          "medianRatio": 0.015,
-          "representative": [
-            "引导关注账号，承诺持续解读前沿科技。"
-          ]
-        }
-      ],
-      "hookSamples": [
-        "先抛可感知的夸张投入：近2万元门票、飞20小时、租带FSD的特斯拉开去拉斯维加斯，建立“我替你跑一趟”的代理感。",
-        "自我怀疑式反差：来之前觉得这帮开发者疯了，制造观点冲突。",
-        "利益承诺加悬念：带你亲眼看看全世界的程序员到底为什么聚集于此。"
-      ],
-      "reusablePatterns": [
-        "代价型开场：用可验证的时间、路程、门票或准备成本建立“我替观众到场”的代理感，再抛出现场悬念。",
-        "信息差承诺：先否定显而易见的答案，例如“答案不全在主会场大屏”，把观众引向场馆原型和细节。",
-        "原型串联法：连续展示3个以上可操作演示，每个演示回答“它替人做了哪一步”，最后用一句话归纳共同能力。",
-        "发布内容四链拆解：把复杂发布会压缩成“造得快、用得起、懂得懂、管得住”四条线，每条配一个演示或数字。",
-        "数字对比三段式：用过去、现在、带AI后的代码行数对比，或用速度与成本对比，让抽象效率变得可感知。",
-        "比喻加实验解释安全：用火车头、道岔、信号灯比喻Agent边界，再讲一个越界实验故事，降低理解门槛。"
-      ],
-      "sources": [
-        {
-          "itemId": 52,
-          "title": "飞越半个地球深入美国AI春晚现场，人类进入想象力时代 #玩儿个很新的东西 #抖音前沿科技首发计划 #人工智能 #科技热点 #大数据让我们相遇",
-          "account": "赛文乔伊",
-          "transferability": 78,
-          "commercial": "疑似"
-        }
-      ],
-      "avgTransferability": 78,
-      "builtAt": "2026-12-12T14:20:03.065Z"
-    },
-    {
-      "id": "card-Hook-主导-演示-分散-论证-有反转-无痛点",
-      "title": "Hook 开头 · 以演示为主（分散） · 论证 收尾 · 有反转 · 无痛点",
-      "signature": "Hook|主导:演示|分散|论证|有反转|无痛点",
-      "sampleCount": 1,
-      "checkStatus": "单样本观察",
-      "framework": [
-        "Hook",
-        "论证",
-        "演示",
-        "反转",
-        "CTA"
-      ],
-      "dominantLabel": "演示",
-      "shareBucket": "分散",
-      "hasReversal": true,
-      "hasPain": false,
-      "blockWritings": [
         {
           "label": "演示",
-          "medianRatio": 0.468,
+          "medianRatio": 0.131,
           "representative": [
-            "展示一段镖局题材片段，呈现人物冲突、台词和节奏。",
-            "展示只给一个设定就自动生成30集剧本并审稿标出问题。"
-          ]
-        },
-        {
-          "label": "论证",
-          "medianRatio": 0.297,
-          "representative": [
-            "总结宣称掌管AI短剧的神已经来了。",
-            "说明双十一期间生成正片最低每秒0.16元。"
+            "展示完全瘫痪患者仅凭意念玩第一人称射击游戏并完成双杀。"
           ]
         },
         {
           "label": "Hook",
-          "medianRatio": 0.143,
+          "medianRatio": 0.08,
           "representative": [
-            "用宝妈、网约车司机等普通人拍出40亿播放短剧和百万收益制造反差开场。"
-          ]
-        },
-        {
-          "label": "反转",
-          "medianRatio": 0.047,
-          "representative": [
-            "揭示刚才只是预演，正片一帧未生成，分镜和小片即可看完整集节奏。"
-          ]
-        },
-        {
-          "label": "CTA",
-          "medianRatio": 0.044,
-          "representative": [
-            "号召有小说或故事的人现在一个人就能把它拍成剧。"
+            "开场用意念控制世界和Neuralink最科幻升级抓住注意力。"
           ]
         }
       ],
       "hookSamples": [
-        "用身份反差开场：宝妈、网约车司机、送货师傅、50多岁大哥，全部“从来没拍过戏”，与“40亿播放、400到1000万收益”形成强落差。",
-        "先抛“无法想象”“竟然”这类预设不可能的语气词，把观众拉到质疑位置，再用数字压过去。",
-        "补一句“一个真人演员都没有”，把反差从人的身份升级到制作方式的颠覆。"
+        "开场直接承诺“用意念控制世界正式走进现实”，把技术发布抬到人类现实变革层级。",
+        "用“人类历史上最科幻的一次升级”制造最高级悬念，强化马斯克和脑机接口的戏剧性。",
+        "紧接极端演示：身体完全瘫痪的人用意念玩第一人称射击游戏并完成双杀。"
       ],
       "reusablePatterns": [
-        "先给“像成片”的效果，再揭穿它只是低成本预演——用预期违背把观众的注意力从“效果好不好”切换到“成本有多低”。",
-        "把成本对比做成可感知的单位换算：花8秒视频的积分 vs 换1分30秒正片的验证，落到“不到一成成本先验证一遍”。",
-        "分级生成漏斗式演示：3D导演台调场景机位（零积分）→ 智能预演 → 480p样片 → 最终正片，逐级确认再付费，降低决策风险。",
-        "用“最炸裂的一段”做转场提示，明确告诉观众接下来要看什么，减少演示段落流失。",
-        "把工具能力逐一对应到具体工种动词上：写剧本、审稿标问题、识别角色道具入资产库、改一处全剧联动、调机位，让抽象功能变成可视动作。",
-        "福利叠加收尾：省钱 + 参赛 + 单平台全流程，把“要不要试”变成“不试就亏”。"
+        "先用一个可看见的极端结果做证据，再解释技术原理和产品名称。",
+        "用“没有A、没有B、连C都没有，只是想一下”的排比句式强化演示反差。",
+        "按“当前演示—临床数据—感官增强—机器人替身—大脑上云路线图”逐级抬高想象。",
+        "插入关键人物引语完成认知反转，例如“不是恢复，而是升级”。",
+        "用具体数字和时间锚点增强可信感，如7位患者、2028年。",
+        "结尾做公众认知对比：大家以为他在做A，实际上他在定义B。"
       ],
       "sources": [
         {
-          "itemId": 62,
-          "title": "成本暴降近九成，即梦短剧工作室让AI短剧有了自己的制片场 #AI工具#即梦短剧工作室#即梦AI#即梦掌管AI短剧的神#AI短剧",
+          "itemId": 49,
+          "title": "脑机接口公司重磅技术发布，马斯克的野心比科幻片还疯狂 #科技热点 #玩儿个很新的东西 #人工智能 #脑机接口 #马斯克",
           "account": "赛文乔伊",
-          "transferability": 74,
-          "commercial": "疑似"
+          "transferability": 35,
+          "commercial": "无"
         }
       ],
-      "avgTransferability": 74,
-      "builtAt": "2026-12-12T14:20:03.066Z"
+      "avgTransferability": 35,
+      "builtAt": "2026-12-12T14:57:29.363Z"
     }
   ]
 }

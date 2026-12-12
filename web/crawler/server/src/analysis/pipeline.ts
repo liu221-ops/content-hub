@@ -13,6 +13,7 @@ import { extractAudio } from '../media/artifacts';
 import { runLocalFeatures } from './features';
 import { normalizeReport, normalizeSegments } from './normalize';
 import { attachSegmentStats, buildTimeline, buildSpeechStats } from './timeline';
+import { applyCommercialRules, promoSignals } from './commercial-rules';
 
 const SEGMENT_LABELS = ['Hook', '痛点', '论证', '演示', '反转', 'CTA'] as const;
 
@@ -189,6 +190,8 @@ export async function analyzeItem(itemId: number, onProgress?: ProgressReporter)
   content.timeline = timeline;
   // 口播统计：时间码是真是估算、各说话人字数
   content.speech = buildSpeechStats(transcript.segments);
+  // 商单：用词法信号收敛模型结论（模型单靠"只讲一个品牌"会过度判疑似）
+  content.commercial = applyCommercialRules(content.commercial ?? null, promoSignals(transcript.segments));
 
   return insertAnalysisReport({
     itemId,
