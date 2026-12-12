@@ -12,7 +12,7 @@ import { chat, extractJson } from '../llm/client';
 import { extractAudio } from '../media/artifacts';
 import { runLocalFeatures } from './features';
 import { normalizeReport, normalizeSegments } from './normalize';
-import { attachSegmentStats, buildTimeline } from './timeline';
+import { attachSegmentStats, buildTimeline, buildSpeechStats } from './timeline';
 
 const SEGMENT_LABELS = ['Hook', '痛点', '论证', '演示', '反转', 'CTA'] as const;
 
@@ -187,6 +187,8 @@ export async function analyzeItem(itemId: number, onProgress?: ProgressReporter)
   // 时间轴对齐表：把转写/切点/OCR/能量按结构段归位
   const timeline = buildTimeline(segments, transcript.segments, local.features, local.degraded);
   content.timeline = timeline;
+  // 口播统计：时间码是真是估算、各说话人字数
+  content.speech = buildSpeechStats(transcript.segments);
 
   return insertAnalysisReport({
     itemId,

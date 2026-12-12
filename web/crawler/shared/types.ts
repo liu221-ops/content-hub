@@ -144,6 +144,10 @@ export interface TranscriptSegment {
   start: number;
   end: number;
   text: string;
+  /** 说话人标识（只有在 ASR 开了说话人分离时才有，如 XingChenASR-Diarize） */
+  speaker?: string | null;
+  /** 这条时间码是真实的还是估算的（云 ASR 不返回分段时只能估算） */
+  timing?: 'exact' | 'estimated';
 }
 
 export type AsrProviderId = 'whisper-cpp' | 'python' | 'cloud';
@@ -213,6 +217,17 @@ export interface Timeline {
   rows: TimelineRow[];
 }
 
+/** 口播统计：时间码是真是估算，以及不同说话人各说了多少字 */
+export interface SpeechStats {
+  timing: 'exact' | 'estimated' | 'mixed';
+  exactSegments: number;
+  estimatedSegments: number;
+  /** 按说话人聚合；没有做说话人分离时只有一个条目 */
+  speakers: { id: string; chars: number; share: number; segments: number }[];
+  /** 是否做了说话人分离 */
+  hasSpeakerSplit: boolean;
+}
+
 export interface AnalysisReportContent {
   summary: string;
   structure: string;
@@ -228,6 +243,8 @@ export interface AnalysisReportContent {
   transferability?: Transferability | null;
   /** 时间轴对齐表 */
   timeline?: Timeline | null;
+  /** 口播统计（时间码精度、说话人字数分布） */
+  speech?: SpeechStats | null;
 }
 
 export interface FeatureDegradation {

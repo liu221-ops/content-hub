@@ -78,6 +78,36 @@ export function attachSegmentStats(
   }));
 }
 
+/** 口播统计：时间码精度 + 各说话人字数 */
+export function buildSpeechStats(transcriptSegments: TranscriptSegment[]) {
+  const exact = transcriptSegments.filter((s) => s.timing === 'exact').length;
+  const estimated = transcriptSegments.filter((s) => s.timing === 'estimated').length;
+  const timing: 'exact' | 'estimated' | 'mixed' =
+    exact && estimated ? 'mixed' : exact ? 'exact' : 'estimated';
+
+  const hasSpeakerSplit = transcriptSegments.some((s) => Boolean(s.speaker));
+  const bySpeaker = new Map<string, { chars: number; segments: number }>();
+  for (const s of transcriptSegments) {
+    const id = hasSpeakerSplit ? String(s.speaker ?? '未标注') : '全部';
+    const chars = s.text.replace(/\s/g, '').length;
+    const cur = bySpeaker.get(id) ?? { chars: 0, segments: 0 };
+    cur.chars += chars;
+    cur.segments += 1;
+    bySpeaker.set(id, cur);
+  }
+  const total = [...bySpeaker.values()].reduce((a, b) => a + b.chars, 0) || 1;
+
+  return {
+    timing,
+    exactSegments: exact,
+    estimatedSegments: estimated,
+    hasSpeakerSplit,
+    speakers: [...bySpeaker.entries()]
+      .map(([id, v]) => ({ id, chars: v.chars, share: Math.round((v.chars / total) * 1000) / 1000, segments: v.segments }))
+      .sort((a, b) => b.chars - a.chars),
+  };
+}
+
 /** 按区间聚合信号，生成时间轴对齐表 */
 export function buildTimeline(
   segments: AnalysisSegment[],
