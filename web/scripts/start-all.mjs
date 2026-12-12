@@ -58,9 +58,18 @@ const children = [];
 function run(name, cmd, args, cwd) {
   const child = spawn(cmd, args, { cwd, stdio: 'inherit', env: childEnv });
   child.on('exit', (code) => {
-    console.log(`[${name}] 退出 (code ${code})`);
-    shutdown();
+    console.log(`\n[${name}] 退出 (code ${code})`);
+    const alive = children.filter((c) => c.child.exitCode === null && !c.child.killed);
+    if (!alive.length) {
+      console.log('两个服务都退出了');
+      process.exit(0);
+    }
+    // 一个挂了不连累另一个：采集后端挂了，页面仍能看已有数据
+    if (code !== 0) {
+      console.log(`[${name}] 异常退出，另一个服务继续运行（按 Ctrl+C 全部停止）`);
+    }
   });
+  child.on('error', (e) => console.error(`[${name}] 启动失败: ${e.message}`));
   children.push({ name, child });
   console.log(`[${name}] 已启动`);
 }
