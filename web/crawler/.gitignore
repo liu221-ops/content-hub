@@ -47,3 +47,6 @@ Thumbs.db
 
 
 /working-tree-*/
+# 临时编译产物
+_compiled/
+_tsout/
