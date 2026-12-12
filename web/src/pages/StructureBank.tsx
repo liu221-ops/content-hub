@@ -37,6 +37,8 @@ type Profile = {
     layer: string | null; shelf_life: string | null;
   };
   stability: Record<string, { topShare: number; stable: boolean }>;
+  generatedAt?: string;
+  dataSource?: { kind: string; db: string };
   reasoning: { text: string | null; textError: string | null; model: string | null };
 };
 type Score = {
@@ -149,6 +151,7 @@ export function StructureBank() {
               <span className="font-medium text-ink">{profile.account.name}</span>
               <span>样本 {profile.sampleCount} 条 · 已拆解 {profile.analyzedCount} 条</span>
               {profile.reasoning.model && <span>· 模型 {profile.reasoning.model}</span>}
+              {profile.generatedAt && <span>· 生成于 {new Date(profile.generatedAt).toLocaleTimeString()}</span>}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">

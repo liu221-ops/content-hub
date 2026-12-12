@@ -294,5 +294,8 @@ export async function profileForAccount(accountId) {
     stability,
     reasoning: { text: text?.reason ?? null, textError, model: cfg ? `${cfg.name || cfg.model}` : null },
     perItem,
+    // 证明是现场算的，不是读旧文件
+    generatedAt: new Date().toISOString(),
+    dataSource: { kind: 'sqlite-live', db: dbPath(), readAt: new Date().toISOString() },
   };
 }
