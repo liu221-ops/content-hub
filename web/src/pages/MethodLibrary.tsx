@@ -33,6 +33,7 @@ type MethodCard = {
   expressionTask?: '教会做法' | '展示经历' | '解释原理';
   conditions?: string[];
   blockShots?: { label: string; shot: string }[];
+  differences?: string[];
   screenStats?: { cutsPerMin: number; blocks: { label: string; cutsPerMin: number; ocr: string[] }[]; topOcr: string[] };
 };
 
@@ -259,6 +260,15 @@ export function MethodLibrary() {
                           <h3 className="text-[12.5px] font-medium">使用条件（不满足就套不了）</h3>
                           <ul className="mt-1 list-disc space-y-1 pl-5 text-[12px] leading-5 text-ink/80">
                             {(c.conditions ?? []).map((x, i) => <li key={i}>{x}</li>)}
+                          </ul>
+                        </section>
+                      )}
+
+                      {(c.differences ?? []).length > 0 && (
+                        <section>
+                          <h3 className="text-[12.5px] font-medium">样本之间的差异</h3>
+                          <ul className="mt-1 list-disc space-y-1 pl-5 text-[12px] leading-5 text-ink/80">
+                            {(c.differences ?? []).map((x, i) => <li key={i}>{x}</li>)}
                           </ul>
                         </section>
                       )}

@@ -58,6 +58,40 @@ async function chat(cfg, system, user, timeoutMs = 180000) {
   return j.choices?.[0]?.message?.content ?? '';
 }
 
+/** 取每个成员样本自己的分段，用于比较差异 */
+function sampleSegments(card) {
+  const db = new DatabaseSync(dbPath(), { readOnly: true });
+  const out = [];
+  try {
+    const ids = card.sources.map((s) => s.itemId);
+    if (!ids.length) return out;
+    const rows = db.prepare(`
+      select item_id, report_json from analysis_report
+      where item_id in (${ids.map(() => '?').join(',')})
+        and id in (select max(id) from analysis_report group by item_id)
+    `).all(...ids);
+    for (const r of rows) {
+      try {
+        const rep = JSON.parse(r.report_json);
+        const src = card.sources.find((s) => s.itemId === r.item_id);
+        out.push({
+          itemId: r.item_id,
+          title: src?.title ?? '',
+          account: src?.account ?? '',
+          segments: (rep.segments ?? []).map((s) => ({
+            label: s.label,
+            chars: s.chars,
+            note: String(s.note ?? '').slice(0, 50),
+          })),
+        });
+      } catch { /* 跳过坏数据 */ }
+    }
+  } finally {
+    db.close();
+  }
+  return out;
+}
+
 /** 从成员报告的 timeline 里算画面侧的确定性指标（直接读库，卡片里不存原始行） */
 function screenStats(card) {
   const perBlock = new Map();
@@ -125,10 +159,13 @@ function screenStats(card) {
 /** 给一张卡补标签与画面 */
 async function enrichOne(cfg, card) {
   const stats = screenStats(card);
+  const samples = sampleSegments(card);
+  const sampleLines = samples
+    .map((s, i) => `  样本${i + 1}《${s.title.slice(0, 24)}》（${s.account}）：${s.segments.map((x) => `${x.label}${x.chars ?? 0}字(${x.note})`).join('；')}`)
+    .join('\n');
   const blockLines = card.blockWritings
     .map((b) => `- ${b.label}：占 ${Math.round(b.medianRatio * 100)}%（示例：${b.representative[0] ?? ''}）`)
     .join('\n');
-  const titles = card.sources.map((s) => s.title).slice(0, 6).join('｜');
 
   const system = `你在整理短视频方法卡。根据给出的一张卡的结构与来源，补两项信息。
 
@@ -140,16 +177,21 @@ async function enrichOne(cfg, card) {
 2. 画面配合
    为每个板块写一句「该配什么画面」，具体到拍什么、屏幕上有什么，不要写「配合画面」。
 
+3. 成员差异
+   同一套结构，不同样本在具体做法上有什么不同？写 2–4 条，每条说清
+   「哪个板块 / 样本 A 怎么做 / 样本 B 怎么做」，只写真实差异，不要写总结。
+   samples 只给了一条就写 1 条并说明「仅一条样本，差异待补」。
+
 只依据给出的信息，不要编。只输出 JSON：
 {"topicTags":["…"],"expressionTask":"…","conditions":["…"],
- "blockShots":[{"label":"Hook","shot":"…"}]}`;
+ "blockShots":[{"label":"Hook","shot":"…"}],"differences":["…"]}`;
 
   const user = [
     `卡名：${card.title}`,
     `整篇框架：${card.framework.join(' → ')}`,
     `样本数：${card.sampleCount}（${card.checkStatus}）`,
-    `来源标题：${titles}`,
-    `各板块篇幅：\n${blockLines}`,
+    `各条样本的分段做法：\n${sampleLines || '  （没有单条样本的分段数据）'}`,
+    `汇总篇幅：\n${blockLines}`,
     `画面实测：全片平均每分钟 ${stats.cutsPerMin} 个切点；各板块切点密度 ${stats.blocks.map((b) => `${b.label} ${b.cutsPerMin}`).join('、')}`,
     `屏上文字高频词：${stats.topOcr.slice(0, 8).join('、') || '（无 OCR 数据）'}`,
   ].join('\n');
@@ -172,6 +214,7 @@ async function enrichOne(cfg, card) {
     expressionTask,
     conditions: Array.isArray(parsed.conditions) ? parsed.conditions.map(String).filter(Boolean).slice(0, 5) : [],
     blockShots,
+    differences: Array.isArray(parsed.differences) ? parsed.differences.map(String).filter(Boolean).slice(0, 5) : [],
     screenStats: stats,
     enrichedAt: new Date().toISOString(),
   };

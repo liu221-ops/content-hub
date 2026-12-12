@@ -191,7 +191,7 @@ export function buildMethodCards() {
   for (const card of cards) {
     const old = enrichedById.get(card.id);
     if (!old) continue;
-    for (const key of ['topicTags', 'expressionTask', 'conditions', 'blockShots', 'screenStats', 'enrichedAt']) {
+    for (const key of ['topicTags', 'expressionTask', 'conditions', 'blockShots', 'differences', 'screenStats', 'enrichedAt']) {
       if (old[key] !== undefined) card[key] = old[key];
     }
   }
