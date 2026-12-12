@@ -72,12 +72,27 @@ type Timeline = {
   rows: TimelineRow[];
 };
 
+type ValidationEntry = {
+  id: string;
+  group: string;
+  status: 'pass' | 'warn' | 'fail' | 'skip';
+  detail: string;
+  evidence: string[];
+};
+type Validation = {
+  checkedAt: string;
+  items: ValidationEntry[];
+  summary: { pass: number; warn: number; fail: number; skip: number };
+  method?: { rules: string[]; model: string[] };
+};
+
 type ReportBody = {
   summary?: string; structure?: string; hooks?: string[]; reversals?: string[];
   cta?: string; reusablePatterns?: string[]; adaptationSuggestions?: string[]; risks?: string[];
   commercial?: CommercialVerdict | null;
   transferability?: Transferability | null;
   timeline?: Timeline | null;
+  validation?: Validation | null;
 };
 type AnalysisReport = {
   id: number; itemId: number; version: number; layers: string; status: string;
@@ -686,6 +701,37 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                     <div className="space-y-4">
                       <Block title="一句话结论" text={body?.summary} />
                       <Block title="结构脉络" text={body?.structure} />
+
+                      {body?.validation && (
+                        <section>
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            <h3 className="text-[13px] font-medium">逐层校验</h3>
+                            <span className="text-[11px] text-muted">
+                              通过 {body.validation.summary.pass} · 提醒 {body.validation.summary.warn}
+                              {body.validation.summary.fail > 0 && ` · 不成立 ${body.validation.summary.fail}`}
+                              {body.validation.summary.skip > 0 && ` · 跳过 ${body.validation.summary.skip}`}
+                            </span>
+                          </div>
+                          <ul className="mt-1.5 space-y-1.5">
+                            {body.validation.items.map((v) => (
+                              <li key={v.id} className="rounded-md border border-line/70 p-2">
+                                <div className="flex flex-wrap items-baseline gap-1.5 text-[12px]">
+                                  <Badge tone={v.status === 'pass' ? 'green' : v.status === 'fail' ? 'red' : v.status === 'skip' ? 'gray' : 'amber'}>
+                                    {v.status === 'pass' ? '通过' : v.status === 'fail' ? '不成立' : v.status === 'skip' ? '跳过' : '提醒'}
+                                  </Badge>
+                                  <span className="font-medium">{v.group}</span>
+                                </div>
+                                <p className="mt-1 text-[12px] leading-5 text-ink/80">{v.detail}</p>
+                                {v.evidence.length > 0 && (
+                                  <ul className="mt-1 list-disc pl-4 text-[11.5px] leading-5 text-muted">
+                                    {v.evidence.map((e, k) => <li key={k}>{e}</li>)}
+                                  </ul>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      )}
 
                       {segments.length > 0 && (
                         <section>

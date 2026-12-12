@@ -14,6 +14,7 @@ import { runLocalFeatures } from './features';
 import { normalizeReport, normalizeSegments } from './normalize';
 import { attachSegmentStats, buildTimeline, buildSpeechStats } from './timeline';
 import { applyCommercialRules, promoSignals } from './commercial-rules';
+import { ruleChecks, modelChecks, summarize } from './validation';
 
 const SEGMENT_LABELS = ['Hook', '痛点', '论证', '演示', '反转', 'CTA'] as const;
 
@@ -194,6 +195,37 @@ export async function analyzeItem(itemId: number, onProgress?: ProgressReporter)
   content.speech = buildSpeechStats(transcript.segments);
   // 商单：用词法信号收敛模型结论（模型单靠"只讲一个品牌"会过度判疑似）
   content.commercial = applyCommercialRules(content.commercial ?? null, promoSignals(transcript.segments));
+
+  // 逐层校验：规则项确定性计算，判断项一次模型调用
+  onProgress?.('validate', '逐层校验');
+  const ruleItems = ruleChecks(
+    transcript.segments,
+    segments,
+    timeline.durationSec ?? 0,
+  );
+  let modelItems = [];
+  try {
+    modelItems = await modelChecks(itemId, content.structure ?? '', content.summary ?? '', segments);
+  } catch (error) {
+    // 校验失败不该让整条分析失败，但必须如实记下来
+    modelItems = [{
+      id: 'model.failed',
+      group: '删改检查' as const,
+      status: 'skip' as const,
+      detail: `模型校验调用失败：${error instanceof Error ? error.message : String(error)}`,
+      evidence: [],
+    }];
+  }
+  const allItems = [...ruleItems, ...modelItems];
+  content.validation = {
+    checkedAt: new Date().toISOString(),
+    items: allItems,
+    summary: summarize(allItems),
+    method: {
+      rules: ruleItems.map((x) => x.id),
+      model: modelItems.filter((x) => x.id !== 'model.failed').map((x) => x.id),
+    },
+  };
 
   return insertAnalysisReport({
     itemId,

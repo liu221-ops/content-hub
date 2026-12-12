@@ -217,6 +217,24 @@ export interface Timeline {
   rows: TimelineRow[];
 }
 
+/** 一条校验结论 */
+export interface ValidationItem {
+  id: string;
+  group: '素材校验' | '归位检查' | '合并检查' | '删改检查' | '换题检查' | '原文对应' | '改写比较' | '执行自检';
+  status: 'pass' | 'warn' | 'fail' | 'skip';
+  detail: string;
+  evidence: string[];
+}
+
+/** 逐层校验记录（讨论稿要求拆解单必须带） */
+export interface ValidationRecord {
+  checkedAt: string;
+  items: ValidationItem[];
+  summary: { pass: number; warn: number; fail: number; skip: number };
+  /** 哪些结论来自规则、哪些来自模型，便于判断可信度 */
+  method: { rules: string[]; model: string[] };
+}
+
 /** 口播统计：时间码是真是估算，以及不同说话人各说了多少字 */
 export interface SpeechStats {
   timing: 'exact' | 'estimated' | 'mixed';
@@ -251,6 +269,8 @@ export interface AnalysisReportContent {
   timeline?: Timeline | null;
   /** 口播统计（时间码精度、说话人字数分布） */
   speech?: SpeechStats | null;
+  /** 逐层校验记录 */
+  validation?: ValidationRecord | null;
 }
 
 export interface FeatureDegradation {
