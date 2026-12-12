@@ -16,7 +16,10 @@ const crawlerRoot = path.join(webRoot, 'crawler');
 
 function check() {
   const problems = [];
-  if (!fs.existsSync(path.join(crawlerRoot, 'server', 'node_modules'))) {
+  // npm workspaces 会把依赖提升到 crawler/node_modules，不是 server/node_modules
+  const depsOk = fs.existsSync(path.join(crawlerRoot, 'node_modules', 'fastify'))
+    || fs.existsSync(path.join(crawlerRoot, 'server', 'node_modules', 'fastify'));
+  if (!depsOk) {
     problems.push('crawler 依赖未安装：先在该目录执行  npm install');
   }
   if (!fs.existsSync(path.join(webRoot, 'dist', 'index.html'))) {
