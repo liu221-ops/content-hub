@@ -89,6 +89,8 @@ export const getLlmUsage = () => req('/llm/usage');
 export const getAsrConfig = () => req('/asr/config');
 export const getMonitoringPolicy = () => req('/monitoring/policy');
 export const getMediaCache = () => req('/media/cache');
+export const saveMediaQuota = (gb: number) => req('/media/quota', { method: 'PUT', body: JSON.stringify({ gb }) });
+export const clearMediaCache = () => req('/media/cache/clear', { method: 'POST', body: '{}' });
 export const getAccessStatus = () => req('/access/status');
 
 /* ---------- 设置（写） ---------- */
@@ -147,3 +149,4 @@ export const getItemScore = (itemId: number) => reqLocal(`/api/stats/score/${ite
 /* ---------- 媒体地址（给 <img>/<video> 用，不是 JSON） ---------- */
 export const artifactUrl = (itemId: number, kind: string) => `/api/hub/api/media/artifact?itemId=${itemId}&kind=${kind}`;
 export const mediaFileUrl = (itemId: number) => `/api/hub/api/media/file?itemId=${itemId}`;
+export const previewUrl = (itemId: number) => `/api/hub/api/media/preview?itemId=${itemId}`;
