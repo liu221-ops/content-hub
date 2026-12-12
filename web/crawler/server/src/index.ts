@@ -27,7 +27,11 @@ async function main(): Promise<void> {
     lanAddresses: lanAddresses(),
     version: config.version,
   });
-  console.log(`\n工作台地址（本机）：${localUrl()}/?token=${access.token}\n`);
+  // 前端已并入 content-platform，这里只提供 API，不再有页面可开。
+  // 打印地址是为了方便直接调接口排查，不要再当"工作台地址"用。
+  console.log(`\n采集 API（本机）：${localUrl()}/api/health`);
+  console.log(`前端页面请打开：http://127.0.0.1:8787`);
+  console.log(`数据目录：${paths.root}\n`);
 
   const shutdown = async (signal: string): Promise<void> => {
     logger.info('shutting down', { signal });
