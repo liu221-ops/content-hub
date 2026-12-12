@@ -1,0 +1,60 @@
+// 一条命令同时启动：采集后端（crawler，4780）+ 我们的服务（8787）
+//
+// 用法：node scripts/start-all.mjs
+// 为什么要两个进程：crawler 是他那套 Fastify（负责采集、下载、分析、媒体），
+// 我们的服务负责前端托管 + /api/hub 转发 + 结构银行统计。
+// 两个都在本仓库里，不依赖任何外部目录。
+
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const webRoot = path.resolve(here, '..');
+const crawlerRoot = path.join(webRoot, 'crawler');
+
+function check() {
+  const problems = [];
+  if (!fs.existsSync(path.join(crawlerRoot, 'server', 'node_modules'))) {
+    problems.push('crawler 依赖未安装：先在该目录执行  npm install');
+  }
+  if (!fs.existsSync(path.join(webRoot, 'dist', 'index.html'))) {
+    problems.push('前端未构建：先执行  npm run build');
+  }
+  return problems;
+}
+
+const problems = check();
+if (problems.length) {
+  console.error('\n启动前需要先处理：');
+  problems.forEach((p) => console.error('  · ' + p));
+  console.error('');
+  process.exit(1);
+}
+
+const children = [];
+function run(name, cmd, args, cwd) {
+  const child = spawn(cmd, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
+  child.on('exit', (code) => {
+    console.log(`[${name}] 退出 (code ${code})`);
+    shutdown();
+  });
+  children.push({ name, child });
+  console.log(`[${name}] 已启动`);
+}
+
+function shutdown() {
+  for (const { child } of children) {
+    if (!child.killed) { try { child.kill(); } catch { /* ignore */ } }
+  }
+  process.exit(0);
+}
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+// 采集后端
+run('crawler', 'npm', ['start'], crawlerRoot);
+// 我们的服务（前端 + 转发 + 统计）
+run('web', process.execPath, ['server/index.mjs'], webRoot);

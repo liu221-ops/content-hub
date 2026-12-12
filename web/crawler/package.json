@@ -4,8 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "workspaces": [
-    "server",
-    "web"
+    "server"
   ],
   "engines": {
     "node": ">=22.5.0"
