@@ -364,7 +364,7 @@ export default function App() {
           <Editor key={activeProject.id} project={activeProject} template={activeTemplate} profile={state.profile} onChange={updateProject} onBack={() => setPage('drafts')} />
         )}
         {page === 'calendar' && <Calendar projects={state.projects} templates={state.templates} weekPlans={state.weekPlans ?? {}} onOpen={openProject} onChange={updateProject} onWeekPlanChange={(weekKey, value) => setState((previous) => ({ ...previous, weekPlans: { ...(previous.weekPlans ?? {}), [weekKey]: value } }))} />}
-        {page === 'analysis' && <Analysis />}
+        {page === 'analysis' && <Analysis onCreateTemplate={saveTemplate} />}
         {page === 'collection' && <Collection />}
         {page === 'settings' && <Settings tab={settingsTab} onTabChange={setSettingsTab} account={state.account} profile={state.profile} templates={state.templates} projects={state.projects} themeMode={themeMode} accent={accent} onAccountChange={(account) => setState((previous) => ({ ...previous, account }))} onThemeModeChange={setThemeMode} onAccentChange={setAccent} onChange={(value) => setState((previous) => ({ ...previous, profile: value }))} onTemplateSave={saveTemplate} />}
         {page === 'studio' && (

@@ -4,8 +4,8 @@ import {
   listAccounts, addManualItem, getMediaCache, saveMediaQuota, clearMediaCache,
 } from '../lib/hub';
 import { StructureBank, useScore } from './StructureBank';
+import type { Template } from '../types';
 
-/* 字段名与 crawler 返回保持一致（camelCase） */
 type Metrics = { like?: number | null; comment?: number | null; collect?: number | null; share?: number | null };
 
 type HubItem = {
@@ -32,7 +32,7 @@ type HubItem = {
 
 type HubItemPage = { items: HubItem[]; total: number };
 type Account = { id: number; name: string };
-type Cache = { bytes: number; files: number; quotaBytes: number; quotaGb: number; queue?: { queued: number; working: boolean } };
+type Cache = { bytes: number; files: number; quotaBytes: number; quotaGb: number };
 
 type Segment = { label: string; start: number; end: number; note?: string };
 type ReportBody = {
@@ -89,8 +89,37 @@ function Block({ title, tone, items, text }: { title: string; tone?: 'amber'; it
   );
 }
 
-export function Analysis() {
+/** 把一条拆解报告转成写作模板 */
+function buildTemplate(item: HubItem, report: AnalysisReport): Template {
+  const body = report.report ?? {};
+  const fields: Template['fields'] = [];
+  if (body.hooks?.length) {
+    fields.push({ key: 'hook', label: '开头钩子', type: 'textarea', min: 10, max: 120, required: true, hint: `参考：${body.hooks[0]}` });
+  }
+  if (body.structure) {
+    fields.push({ key: 'structure', label: '结构脉络', type: 'textarea', min: 20, max: 300, required: true, hint: body.structure });
+  }
+  if (body.reusablePatterns?.length) {
+    fields.push({ key: 'patterns', label: '要套用的套路', type: 'list', hint: body.reusablePatterns.slice(0, 3).join('；') });
+  }
+  if (body.cta) {
+    fields.push({ key: 'cta', label: '收尾引导', type: 'text', max: 80, hint: body.cta });
+  }
+  if (!fields.length) {
+    fields.push({ key: 'body', label: '正文', type: 'textarea' });
+  }
+  return {
+    id: `tpl-from-item-${item.id}`,
+    name: `${item.accountName}｜${(body.summary ?? item.title ?? '').slice(0, 16)}`,
+    desc: body.summary ?? `由作品「${item.title}」的拆解报告生成`,
+    platforms: ['口播视频'],
+    fields,
+  };
+}
+
+export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template) => void }) {
   const [view, setView] = useState<'list' | 'bank'>('list');
+  const [mode, setMode] = useState<'study' | 'ops'>('study');
   const [online, setOnline] = useState<boolean | null>(null);
 
   const [items, setItems] = useState<HubItem[]>([]);
@@ -147,15 +176,33 @@ export function Analysis() {
 
   useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab, accountId, monitor, sort, appliedKeyword]);
 
+  const loadReport = async (item: HubItem): Promise<AnalysisReport | null> => {
+    try {
+      const data = await listReports(item.id) as ReportsResponse;
+      return data?.latest ?? null;
+    } catch { return null; }
+  };
+
   const openDetail = async (item: HubItem) => {
     setActive(item);
     setReport(null);
     setReportLoading(true);
+    setReport(await loadReport(item));
+    setReportLoading(false);
+  };
+
+  const makeTemplate = async (item: HubItem) => {
+    setBusy('tpl-' + item.id);
     try {
-      const data = await listReports(item.id) as ReportsResponse;
-      setReport(data?.latest ?? null);
-    } catch { setReport(null); }
-    finally { setReportLoading(false); }
+      const rep = report && active?.id === item.id ? report : await loadReport(item);
+      if (!rep) { setError('这条还没有报告，先分析'); return; }
+      const t = buildTemplate(item, rep);
+      onCreateTemplate?.(t);
+      setError(null);
+      window.alert(`已生成模板：${t.name}\n去「创作配置 → 模板」里能看到并编辑。`);
+    } finally {
+      setBusy(null);
+    }
   };
 
   const body = report?.report;
@@ -167,8 +214,10 @@ export function Analysis() {
     [cache],
   );
 
+  const opsOnly = mode === 'ops';
+
   return (
-    <div className="mx-auto max-w-[1400px] space-y-4">
+    <div className="mx-auto max-w-[1500px] space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="section-heading">视频拆解</h1>
@@ -189,23 +238,45 @@ export function Analysis() {
         </div>
       </div>
 
-      <div className="flex rounded-md border border-line bg-white p-0.5 w-fit">
-        {([['list', '作品库'], ['bank', '结构银行']] as const).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setView(k)}
-            className={`rounded px-3 py-1 text-[12.5px] ${view === k ? 'bg-brand text-white' : 'text-muted hover:text-ink'}`}
-          >{label}</button>
-        ))}
+      {/* 一级切换：作品库 / 结构银行 */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-fit rounded-md border border-line bg-white p-0.5">
+          {([['list', '作品库'], ['bank', '结构银行']] as const).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setView(k)}
+              className={`rounded px-3 py-1 text-[12.5px] ${view === k ? 'bg-brand text-white' : 'text-muted hover:text-ink'}`}
+            >{label}</button>
+          ))}
+        </div>
+
+        {view === 'list' && (
+          <div className="flex w-fit rounded-md border border-line bg-white p-0.5">
+            {([['study', '对标视图'], ['ops', '运维视图']] as const).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setMode(k)}
+                className={`rounded px-3 py-1 text-[12.5px] ${mode === k ? 'bg-[#303847] text-white' : 'text-muted hover:text-ink'}`}
+              >{label}</button>
+            ))}
+          </div>
+        )}
+
+        {view === 'list' && (
+          <span className="text-[11.5px] text-muted">
+            {mode === 'study' ? '对标视图：看别人的结构，一键存成模板' : '运维视图：缓存、监控、抓取状态'}
+          </span>
+        )}
       </div>
 
       {view === 'bank' && <StructureBank />}
 
       {view === 'list' && (
         <>
-          {/* 媒体缓存 */}
-          {cache && (
+          {/* 媒体缓存：只在运维视图显示 */}
+          {opsOnly && cache && (
             <div className="section-panel">
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="text-[13.5px] font-semibold">媒体缓存</h2>
@@ -244,15 +315,13 @@ export function Analysis() {
                   }}
                 >一键清空</button>
               </div>
-              <p className="mt-1.5 text-[11.5px] text-muted">缓存仅供本机分析参考，不可用于发布；超出配额按最近最少使用淘汰，补分析时未命中会重新下载。</p>
             </div>
           )}
 
           {error && <div className="section-panel text-[12.5px] text-red-600">{error}</div>}
 
-          {/* 视图 + 筛选 */}
           <div className="section-panel flex flex-wrap items-center gap-2">
-            <div className="flex gap-0.5 border-b-[1.5px] border-transparent">
+            <div className="flex gap-0.5">
               {([['hot', '爆款作品'], ['all', '全部作品'], ['analyzed', '已分析']] as const).map(([k, label]) => (
                 <button
                   key={k}
@@ -268,11 +337,13 @@ export function Analysis() {
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
 
-            <select value={monitor} onChange={(e) => setMonitor(e.target.value)} className="h-8 rounded-md border border-line bg-white px-2 text-[12px]">
-              <option value="">监控状态</option>
-              <option value="monitoring">监控中</option>
-              <option value="removed">已移除</option>
-            </select>
+            {opsOnly && (
+              <select value={monitor} onChange={(e) => setMonitor(e.target.value)} className="h-8 rounded-md border border-line bg-white px-2 text-[12px]">
+                <option value="">监控状态</option>
+                <option value="monitoring">监控中</option>
+                <option value="removed">已移除</option>
+              </select>
+            )}
 
             <select value={sort} onChange={(e) => setSort(e.target.value as 'published' | 'heat')} className="h-8 rounded-md border border-line bg-white px-2 text-[12px]">
               <option value="published">发布时间</option>
@@ -296,27 +367,26 @@ export function Analysis() {
             >{busy === 'add-manual' ? '添加中…' : '添加视频'}</button>
           </div>
 
-          {/* 表格 */}
           <div className="section-panel overflow-x-auto p-0">
-            <table className="w-full min-w-[1180px] border-collapse text-[12px]">
+            <table className={`w-full border-collapse text-[12px] ${opsOnly ? 'min-w-[1200px]' : 'min-w-[860px]'}`}>
               <thead>
                 <tr className="border-b border-line text-left text-muted">
                   <th className="px-3 py-2 font-medium">作品</th>
                   <th className="px-3 py-2 font-medium">账号</th>
-                  <th className="px-3 py-2 font-medium">发布时间</th>
-                  <th className="px-3 py-2 font-medium">赞/评/藏/转</th>
+                  <th className="px-3 py-2 font-medium">发布</th>
+                  {opsOnly && <th className="px-3 py-2 font-medium">赞/评/藏/转</th>}
                   <th className="px-3 py-2 font-medium">相对热度</th>
-                  <th className="px-3 py-2 font-medium">详情抓取</th>
-                  <th className="px-3 py-2 font-medium">监控</th>
+                  {opsOnly && <th className="px-3 py-2 font-medium">详情抓取</th>}
+                  {opsOnly && <th className="px-3 py-2 font-medium">监控</th>}
                   <th className="px-3 py-2 font-medium">分析状态</th>
-                  <th className="px-3 py-2 font-medium">缓存</th>
+                  {opsOnly && <th className="px-3 py-2 font-medium">缓存</th>}
                   <th className="px-3 py-2 font-medium">操作</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((item) => (
                   <tr key={item.id} className="border-b border-line/60 last:border-0 hover:bg-[#fafbfc]">
-                    <td className="max-w-[300px] px-3 py-2">
+                    <td className="max-w-[320px] px-3 py-2">
                       <a href={item.url} target="_blank" rel="noreferrer" className="line-clamp-2 text-brand hover:underline" title={item.title}>
                         {item.title || '(无标题)'}
                       </a>
@@ -328,9 +398,11 @@ export function Analysis() {
                     </td>
                     <td className="px-3 py-2 text-muted">{item.accountName || '—'}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-muted">{shortTime(item.publishedAt)}</td>
-                    <td className="px-3 py-2 whitespace-nowrap tabular-nums">
-                      {num(item.metrics?.like)}/{num(item.metrics?.comment)}/{num(item.metrics?.collect)}/{num(item.metrics?.share)}
-                    </td>
+                    {opsOnly && (
+                      <td className="px-3 py-2 whitespace-nowrap tabular-nums">
+                        {num(item.metrics?.like)}/{num(item.metrics?.comment)}/{num(item.metrics?.collect)}/{num(item.metrics?.share)}
+                      </td>
+                    )}
                     <td className="px-3 py-2 tabular-nums">
                       {item.relativeHeat == null ? '—' : (
                         <span className={item.relativeHeat >= 3 ? 'font-medium text-amber-600' : item.relativeHeat >= 1.5 ? 'text-emerald-600' : 'text-muted'}>
@@ -338,26 +410,40 @@ export function Analysis() {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap text-muted">{shortTime(item.detailFetchedAt)}</td>
-                    <td className="px-3 py-2 whitespace-nowrap">
-                      {item.monitorState === 'monitoring'
-                        ? <Badge tone="green">{`监控中${item.monitorDaysLeft != null ? ` · 剩余 ${item.monitorDaysLeft} 天` : ''}`}</Badge>
-                        : item.monitorState === 'removed'
-                          ? <Badge>已移除</Badge>
-                          : <span className="text-muted">—</span>}
-                    </td>
+                    {opsOnly && <td className="px-3 py-2 whitespace-nowrap text-muted">{shortTime(item.detailFetchedAt)}</td>}
+                    {opsOnly && (
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        {item.monitorState === 'monitoring'
+                          ? <Badge tone="green">{`监控中${item.monitorDaysLeft != null ? ` · 剩余 ${item.monitorDaysLeft} 天` : ''}`}</Badge>
+                          : item.monitorState === 'removed'
+                            ? <Badge>已移除</Badge>
+                            : <span className="text-muted">—</span>}
+                      </td>
+                    )}
                     <td className="px-3 py-2">
                       <Badge tone={item.analysisState === 'done' ? 'green' : item.analysisState === 'failed' ? 'red' : 'gray'}>
                         {ANALYSIS_LABEL[item.analysisState || 'none'] || item.analysisState}
                       </Badge>
                     </td>
-                    <td className="px-3 py-2">
-                      <Badge tone={item.cacheState === 'cached' ? 'green' : item.cacheState === 'failed' ? 'red' : 'gray'}>
-                        {CACHE_LABEL[item.cacheState || 'none'] || item.cacheState}
-                      </Badge>
-                    </td>
+                    {opsOnly && (
+                      <td className="px-3 py-2">
+                        <Badge tone={item.cacheState === 'cached' ? 'green' : item.cacheState === 'failed' ? 'red' : 'gray'}>
+                          {CACHE_LABEL[item.cacheState || 'none'] || item.cacheState}
+                        </Badge>
+                      </td>
+                    )}
                     <td className="px-3 py-2 whitespace-nowrap">
                       <div className="flex flex-wrap gap-x-2 gap-y-1 text-[11.5px]">
+                        <button type="button" className="text-brand hover:underline" onClick={() => void openDetail(item)}>看报告</button>
+                        {!opsOnly && (
+                          <button
+                            type="button"
+                            className="text-brand hover:underline disabled:text-muted"
+                            disabled={busy === 'tpl-' + item.id || item.analysisState !== 'done'}
+                            title={item.analysisState !== 'done' ? '需要先分析' : '把这条的结构存成写作模板'}
+                            onClick={() => void makeTemplate(item)}
+                          >{busy === 'tpl-' + item.id ? '生成中' : '入库成模板'}</button>
+                        )}
                         <button type="button" className="text-brand hover:underline" disabled={item.cacheState !== 'cached'} onClick={() => setPlaying(item)}>播放</button>
                         {(item.artifacts ?? []).includes('cover') && (
                           <a href={artifactUrl(item.id, 'cover')} target="_blank" rel="noreferrer" className="text-brand hover:underline">封面</a>
@@ -365,7 +451,6 @@ export function Analysis() {
                         {(item.artifacts ?? []).includes('first10s') && (
                           <a href={artifactUrl(item.id, 'first10s')} target="_blank" rel="noreferrer" className="text-brand hover:underline">前10秒</a>
                         )}
-                        <button type="button" className="text-brand hover:underline" onClick={() => void openDetail(item)}>看报告</button>
                         <button
                           type="button"
                           className="text-muted hover:text-ink"
@@ -382,7 +467,7 @@ export function Analysis() {
                   </tr>
                 ))}
                 {!items.length && !loading && (
-                  <tr><td colSpan={10} className="px-3 py-10 text-center text-muted">
+                  <tr><td colSpan={opsOnly ? 10 : 6} className="px-3 py-10 text-center text-muted">
                     {online === false ? 'crawler 服务未启动' : '没有符合条件的作品'}
                   </td></tr>
                 )}
@@ -392,12 +477,11 @@ export function Analysis() {
         </>
       )}
 
-      {/* 播放 */}
       {playing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6" onClick={() => setPlaying(null)}>
           <div className="w-full max-w-[420px]" onClick={(e) => e.stopPropagation()}>
             <video src={previewUrl(playing.id)} controls autoPlay className="w-full rounded-lg bg-black" />
-            <div className="mt-2 flex items-center justify-between text-[12px] text-white/80">
+            <div className="mt-2 flex items-center justify-between gap-3 text-[12px] text-white/80">
               <span className="line-clamp-1">{playing.title}</span>
               <button type="button" className="shrink-0 rounded border border-white/30 px-2 py-0.5" onClick={() => setPlaying(null)}>关闭</button>
             </div>
@@ -405,7 +489,6 @@ export function Analysis() {
         </div>
       )}
 
-      {/* 报告抽屉 */}
       {active && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={() => setActive(null)}>
           <div className="h-full w-full max-w-[600px] overflow-y-auto bg-white p-5" onClick={(e) => e.stopPropagation()}>
@@ -439,6 +522,20 @@ export function Analysis() {
             )}
 
             <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={!report || busy === 'tpl-detail'}
+                onClick={async () => {
+                  if (!active || !report) return;
+                  setBusy('tpl-detail');
+                  try {
+                    const t = buildTemplate(active, report);
+                    onCreateTemplate?.(t);
+                    window.alert(`已生成模板：${t.name}`);
+                  } finally { setBusy(null); }
+                }}
+              >{busy === 'tpl-detail' ? '生成中…' : '入库成模板'}</button>
               {active.cacheState === 'cached' && (
                 <button type="button" className="btn-secondary" onClick={() => { setActive(null); setPlaying(active); }}>播放</button>
               )}
@@ -484,10 +581,7 @@ export function Analysis() {
                 <Block title="可复用套路" items={body?.reusablePatterns} />
                 <Block title="换选题怎么用" items={body?.adaptationSuggestions} />
                 <Block title="待复核" tone="amber" items={body?.risks} />
-                <p className="pt-1 text-[11.5px] text-muted">
-                  {report.layers} · v{report.version} · {report.status}
-                  {report.degraded?.length ? ` · 降级 ${report.degraded.length} 项` : ''}
-                </p>
+                <p className="pt-1 text-[11.5px] text-muted">{report.layers} · v{report.version} · {report.status}</p>
               </div>
             )}
           </div>
