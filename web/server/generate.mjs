@@ -13,7 +13,7 @@ import { llmPath } from './datadir.mjs';
 import { readMethodCards } from './method-cards.mjs';
 import { constraintsForCard } from './feedback.mjs';
 
-function loadLlm() {
+export function loadLlm() {
   try {
     const j = JSON.parse(fs.readFileSync(llmPath(), 'utf8').replace(/^\uFEFF/, ''));
     const eps = Array.isArray(j.endpoints) ? j.endpoints : [];
@@ -107,13 +107,20 @@ async function matchCards(cfg, setting, cards, want = 3) {
     ratios: c.blockWritings.map((b) => `${b.label}${Math.round(b.medianRatio * 100)}%`).join(' '),
     samples: c.sampleCount,
     status: c.checkStatus,
+    // 适用标签与条件：讨论稿要求先按话题标签检索，再判表达任务与素材条件
+    tags: Array.isArray(c.topicTags) ? c.topicTags : [],
+    task: c.expressionTask ?? null,
+    conditions: Array.isArray(c.conditions) ? c.conditions : [],
   }));
 
   const system = `你是短视频策划。给定内容设定与一批方法卡，挑出最适合的 ${want} 张。
-判断依据：话题类型是否接近、表达任务是否一致（教会做法 / 展示一次经历 / 解释原理）、
-样本数与检验等级是否够用。不要只看分数。
-只输出 JSON：
-{"picks":[{"index":0,"reason":"为什么适合这个设定"}]}`;
+判断顺序：
+1. 先看适用标签（tags）与本次话题类型是否接近；
+2. 再看表达任务（task）是否一致：教会做法 / 展示经历 / 解释原理；
+3. 再看使用条件（conditions）与本次素材是否满足；
+4. 最后看样本数与检验等级。
+不要只看分数。只输出 JSON：
+{"picks":[{"index":0,"reason":"为什么适合这个设定（要提到标签或条件）"}]}`;
 
   const user = [
     `内容设定：类型=${setting.topicType}，受众=${setting.audience}，核心问题=${setting.coreProblem}，交付=${setting.deliverable}`,

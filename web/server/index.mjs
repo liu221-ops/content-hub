@@ -27,6 +27,7 @@ const { tokenPath: resolveTokenPath, dataRoot } = await import('./datadir.mjs');
 
 // 方法卡：从拆解报告归纳出的可复用方法
 const methodCards = await import('./method-cards.mjs');
+const methodEnrich = await import('./method-card-enrich.mjs');
 
 // 按方法生成脚本
 const generator = await import('./generate.mjs');
@@ -799,8 +800,15 @@ const server = http.createServer(async (req, res) => {
       }
 
       // 方法库：从拆解报告归纳
-      if (pathname === '/api/method-cards' || pathname === '/api/method-cards/build') {
+      if (pathname === '/api/method-cards' || pathname === '/api/method-cards/build' || pathname === '/api/method-cards/enrich') {
         try {
+          if (pathname === '/api/method-cards/enrich') {
+            let payload = {};
+            try { payload = JSON.parse(await readBody(req)); } catch { payload = {}; }
+            const r = await methodEnrich.enrichMethodCards(payload ?? {});
+            sendJson(res, 200, r);
+            return;
+          }
           if (pathname === '/api/method-cards/build') {
             if (!statsDbOk()) { sendJson(res, 503, { error: 'hub_db_missing' }); return; }
             sendJson(res, 200, methodCards.buildMethodCards());

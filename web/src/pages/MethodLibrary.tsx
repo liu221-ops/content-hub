@@ -28,6 +28,12 @@ type MethodCard = {
   sources: CardSource[];
   avgTransferability: number | null;
   builtAt: string;
+  // 适用标签与条件（补的字段）
+  topicTags?: string[];
+  expressionTask?: '教会做法' | '展示经历' | '解释原理';
+  conditions?: string[];
+  blockShots?: { label: string; shot: string }[];
+  screenStats?: { cutsPerMin: number; blocks: { label: string; cutsPerMin: number; ocr: string[] }[]; topOcr: string[] };
 };
 
 type Payload = {
@@ -50,6 +56,8 @@ export function MethodLibrary() {
   const [error, setError] = useState<string | null>(null);
   const [onlyMulti, setOnlyMulti] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [keyword, setKeyword] = useState('');
+  const [activeTag, setActiveTag] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -79,9 +87,27 @@ export function MethodLibrary() {
   };
 
   const cards = useMemo(() => {
-    const list = data?.cards ?? [];
-    return onlyMulti ? list.filter((c) => c.sampleCount >= 2) : list;
-  }, [data, onlyMulti]);
+    let list = data?.cards ?? [];
+    if (onlyMulti) list = list.filter((c) => c.sampleCount >= 2);
+    if (activeTag) list = list.filter((c) => (c.topicTags ?? []).includes(activeTag));
+    const kw = keyword.trim();
+    if (kw) {
+      list = list.filter((c) =>
+        [c.title, ...(c.topicTags ?? []), ...(c.conditions ?? []), ...c.reusablePatterns, ...c.framework]
+          .join(' ').toLowerCase().includes(kw.toLowerCase()),
+      );
+    }
+    return list;
+  }, [data, onlyMulti, activeTag, keyword]);
+
+  // 全部标签，按出现次数排
+  const allTags = useMemo(() => {
+    const freq = new Map<string, number>();
+    for (const c of data?.cards ?? []) {
+      for (const t of c.topicTags ?? []) freq.set(t, (freq.get(t) ?? 0) + 1);
+    }
+    return [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 16);
+  }, [data]);
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-4">
@@ -102,6 +128,38 @@ export function MethodLibrary() {
             {busy ? '归纳中…' : '重新归纳'}
           </button>
         </div>
+      </div>
+
+      {/* 检索：关键词 + 标签 */}
+      <div className="section-panel space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            placeholder="搜方法：标签、条件、写法、框架里的词"
+            className="h-8 w-full max-w-[320px] rounded-md border border-line bg-white px-2 text-[12px] outline-none focus:border-brand"
+          />
+          {activeTag && (
+            <button type="button" className="rounded border border-brand bg-brand/10 px-2 py-1 text-[11.5px] text-brand" onClick={() => setActiveTag('')}>
+              标签：{activeTag} ✕
+            </button>
+          )}
+          <span className="text-[11.5px] text-muted">共 {cards.length} 张</span>
+        </div>
+        {allTags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {allTags.map(([tag, n]) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setActiveTag(activeTag === tag ? '' : tag)}
+                className={`rounded border px-1.5 py-0.5 text-[11px] ${activeTag === tag ? 'border-brand bg-brand text-white' : 'border-line bg-white text-muted hover:text-ink'}`}
+              >
+                {tag}<span className="ml-1 opacity-60">{n}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {error && <div className="section-panel text-[12.5px] text-red-600">{error}</div>}
@@ -142,7 +200,19 @@ export function MethodLibrary() {
                             迁移均分 {c.avgTransferability}
                           </span>
                         )}
+                        {c.expressionTask && (
+                          <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10.5px] text-blue-700">
+                            {c.expressionTask}
+                          </span>
+                        )}
                       </div>
+                      {(c.topicTags ?? []).length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {(c.topicTags ?? []).map((t) => (
+                            <span key={t} className="rounded bg-[#eef2ff] px-1.5 py-0.5 text-[10.5px] text-[#4c51bf]">{t}</span>
+                          ))}
+                        </div>
+                      )}
                       <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11.5px] text-muted">
                         {c.framework.map((f, i) => (
                           <span key={i} className="flex items-center gap-1">
@@ -183,6 +253,42 @@ export function MethodLibrary() {
                           ))}
                         </ul>
                       </section>
+
+                      {(c.conditions ?? []).length > 0 && (
+                        <section>
+                          <h3 className="text-[12.5px] font-medium">使用条件（不满足就套不了）</h3>
+                          <ul className="mt-1 list-disc space-y-1 pl-5 text-[12px] leading-5 text-ink/80">
+                            {(c.conditions ?? []).map((x, i) => <li key={i}>{x}</li>)}
+                          </ul>
+                        </section>
+                      )}
+
+                      {(c.blockShots ?? []).length > 0 && (
+                        <section>
+                          <h3 className="text-[12.5px] font-medium">画面配合</h3>
+                          <ul className="mt-1 space-y-1 text-[12px] leading-5">
+                            {(c.blockShots ?? []).map((s, i) => (
+                              <li key={i}>
+                                <span className="font-medium">{s.label}</span>
+                                <span className="ml-1 text-ink/80">{s.shot}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      )}
+
+                      {c.screenStats && (
+                        <section>
+                          <h3 className="text-[12.5px] font-medium">画面实测</h3>
+                          <p className="mt-1 text-[11.5px] text-muted">
+                            全片平均每分钟 {c.screenStats.cutsPerMin} 个切点 · 各板块：
+                            {c.screenStats.blocks.map((b) => `${b.label} ${b.cutsPerMin}`).join(' / ')}
+                          </p>
+                          {c.screenStats.topOcr.length > 0 && (
+                            <p className="mt-0.5 text-[11.5px] text-muted">屏上文字高频：{c.screenStats.topOcr.slice(0, 8).join('、')}</p>
+                          )}
+                        </section>
+                      )}
 
                       {c.hookSamples.length > 0 && (
                         <section>

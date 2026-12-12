@@ -182,6 +182,20 @@ export function buildMethodCards() {
 
   cards.sort((a, b) => b.sampleCount - a.sampleCount || (b.avgTransferability ?? 0) - (a.avgTransferability ?? 0));
 
+  // 重建不该丢掉补过的字段（适用标签、使用条件、画面配合）。
+  // 卡 id 由结构签名决定，同一种写法重建后 id 不变，按 id 合并即可。
+  const previous = readMethodCards();
+  const enrichedById = new Map(
+    (previous?.cards ?? []).filter((c) => c.expressionTask || c.topicTags?.length).map((c) => [c.id, c]),
+  );
+  for (const card of cards) {
+    const old = enrichedById.get(card.id);
+    if (!old) continue;
+    for (const key of ['topicTags', 'expressionTask', 'conditions', 'blockShots', 'screenStats', 'enrichedAt']) {
+      if (old[key] !== undefined) card[key] = old[key];
+    }
+  }
+
   const payload = {
     generatedAt: new Date().toISOString(),
     sourceReports: signals.length,
