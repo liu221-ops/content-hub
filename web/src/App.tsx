@@ -18,6 +18,7 @@ import type { SettingsTab } from './pages/Settings';
 import { Studio } from './pages/Studio';
 import { Today } from './pages/Today';
 import { Works } from './pages/Works';
+import { Analysis } from './pages/Analysis';
 import type { WorksTab } from './pages/Works';
 import type { Layer, Motif, Page, Template, TemplateId, Topic } from './types';
 
@@ -243,6 +244,7 @@ export default function App() {
             <nav aria-label="主导航" className="flex shrink-0 items-center gap-0.5 overflow-x-auto py-0.5">
               <button type="button" className={navClass(page === 'today')} onClick={() => setPage('today')}>创作首页</button>
               <button type="button" className={navClass(page === 'works')} onClick={() => { setWorksTab('cards'); setPage('works'); }}>内容资产</button>
+              <button type="button" className={navClass(page === 'analysis')} onClick={() => setPage('analysis')}>视频拆解</button>
               <button type="button" className={navClass(page === 'settings' && (settingsTab === 'preferences' || settingsTab === 'templates'))} onClick={() => { setSettingsTab('preferences'); setPage('settings'); }}>创作配置</button>
             </nav>
           </div>
@@ -360,6 +362,7 @@ export default function App() {
           <Editor key={activeProject.id} project={activeProject} template={activeTemplate} profile={state.profile} onChange={updateProject} onBack={() => setPage('drafts')} />
         )}
         {page === 'calendar' && <Calendar projects={state.projects} templates={state.templates} weekPlans={state.weekPlans ?? {}} onOpen={openProject} onChange={updateProject} onWeekPlanChange={(weekKey, value) => setState((previous) => ({ ...previous, weekPlans: { ...(previous.weekPlans ?? {}), [weekKey]: value } }))} />}
+        {page === 'analysis' && <Analysis />}
         {page === 'settings' && <Settings tab={settingsTab} onTabChange={setSettingsTab} account={state.account} profile={state.profile} templates={state.templates} projects={state.projects} themeMode={themeMode} accent={accent} onAccountChange={(account) => setState((previous) => ({ ...previous, account }))} onThemeModeChange={setThemeMode} onAccentChange={setAccent} onChange={(value) => setState((previous) => ({ ...previous, profile: value }))} onTemplateSave={saveTemplate} />}
         {page === 'studio' && (
           <Studio

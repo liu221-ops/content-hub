@@ -16,6 +16,20 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..');
 const distRoot = path.join(webRoot, 'dist');
 const dataFile = path.join(here, 'data.json');
+
+// crawler 服务（Fastify）的访问令牌：由它自己写在用户数据目录里。
+// 只在服务端读，不下发浏览器。
+function readHubToken() {
+  try {
+    const base = process.env.LOCALAPPDATA || process.env.HOME || '';
+    const p = path.join(base, 'social-hub', 'config', 'access.json');
+    if (!existsSync(p)) return null;
+    const j = JSON.parse(readFileSync(p, 'utf8'));
+    return j.token || null;
+  } catch {
+    return null;
+  }
+}
 const PORT = Number(process.env.PORT || 8787);
 const MAX_BODY = 4 * 1024 * 1024;
 
@@ -721,6 +735,38 @@ const server = http.createServer(async (req, res) => {
 
       if (pathname === '/api/health') {
         sendJson(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
+        return;
+      }
+
+      // 采集/拆解数据转发：crawler 是独立服务（Fastify，默认 4780），
+      // 前端统一走我们自己的 /api/hub/*，token 只在本机服务里读一次，
+      // 不落到浏览器，也不影响 crawler 原有的鉴权。
+      if (pathname.startsWith('/api/hub/')) {
+        const target = pathname.replace('/api/hub', '');
+        const hubBase = process.env.HUB_BASE || 'http://127.0.0.1:4780';
+        const token = readHubToken();
+        if (!token) {
+          sendJson(res, 503, { error: 'hub_token_missing', hint: '先启动 crawler 服务（npm start），它会生成 access.json' });
+          return;
+        }
+        try {
+          const chunks = [];
+          for await (const chunk of req) chunks.push(chunk);
+          const body = chunks.length ? Buffer.concat(chunks) : undefined;
+          const upstream = await fetch(hubBase + target + (url.search || ''), {
+            method: req.method,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              ...(body ? { 'Content-Type': req.headers['content-type'] || 'application/json' } : {}),
+            },
+            body: body && req.method !== 'GET' && req.method !== 'HEAD' ? body : undefined,
+          });
+          const text = await upstream.text();
+          res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });
+          res.end(text);
+        } catch (err) {
+          sendJson(res, 502, { error: 'hub_unreachable', message: String(err && err.message || err) });
+        }
         return;
       }
 
