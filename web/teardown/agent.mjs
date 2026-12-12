@@ -15,6 +15,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadLlmConfig, describe as describeLlm, checkLlm, enrich, listModels } from './llm.mjs';
 import { loadAsrConfig, describeAsr, checkAsr, transcribe } from './asr.mjs';
+import { describeVisual, extractVisual, summarizeVisual, ocrContext } from './visual.mjs';
 
 // ---------- 参数 ----------
 const argv = process.argv.slice(2);
@@ -39,6 +40,7 @@ const llmCfg = loadLlmConfig();
 const asrCfg = loadAsrConfig(llmCfg);
 const useLlm = !has('--no-llm') && llmCfg.enabled;
 const useAsr = !has('--no-asr') && asrCfg.enabled && !transcriptPath;
+const useVisual = !has('--no-visual');
 
 // 防呆：ASR 继承了对话模型地址，但这家（如 DeepSeek 官方）没有语音识别接口
 if (asrCfg.enabled && asrCfg.inheritedBase && /deepseek/i.test(asrCfg.baseUrl)) {
@@ -389,6 +391,27 @@ async function main() {
   console.log('④ 音频统计…');
   const audio = p.hasAudio ? audioStats(file, p.durationSec) : { silenceSec: null, speechRatio: null };
 
+  // 视觉与声音特征（L1）：切镜带强度、画面文字、能量曲线、情绪标签
+  let visual = null;
+  let visualSummary = null;
+  let visualDegraded = [];
+  if (useVisual) {
+    console.log('④b 视觉特征（切镜强度 / 画面文字 / 能量 / 情绪）…');
+    const visualOpts = llmCfg.raw?.visual || {};
+    const v = await extractVisual(file, outDir, (m) => console.log(m), {
+      ocrInterval: visualOpts.ocrInterval,
+      ocrMaxFrames: visualOpts.ocrMaxFrames,
+    });
+    if (v.ok) {
+      visual = v.features;
+      visualSummary = summarizeVisual(v.features, p.durationSec);
+      visualDegraded = v.degraded;
+    } else {
+      console.log(`   跳过：${v.reason}`);
+      visualDegraded = v.degraded;
+    }
+  }
+
   console.log('⑤ 解析字幕…');
   let transcript = { source: 'missing', segments: [], totalChars: 0 };
   if (transcriptPath && fs.existsSync(transcriptPath)) {
@@ -436,6 +459,12 @@ async function main() {
     },
     media: { file, frames, contactSheet: contact },
     rhythm: { cuts: cuts.map(c => Math.round(c * 10) / 10), cutsPerMin, medianShotSec: medianShot, pacing, ...audio },
+    visual: visual ? {
+      ...visual,
+      summary: visualSummary,
+      // 给 LLM 用的画面文字上下文（去重、限长），不落原始长文
+      ocrText: ocrContext(visual),
+    } : null,
     transcript: {
       source: transcript.source,
       totalChars: transcript.totalChars,
@@ -461,7 +490,14 @@ async function main() {
       confidence: firstLine ? 'heuristic' : 'pending',
     },
     methodCards: [],
-    quality: { level: 'L0', degraded: transcript.source === 'missing' ? ['no_transcript'] : [], validated: false },
+    quality: {
+      level: visual ? 'L1+视觉' : (transcript.source === 'missing' ? 'L0' : 'L0+文本'),
+      degraded: [
+        ...(transcript.source === 'missing' ? ['no_transcript'] : []),
+        ...visualDegraded,
+      ],
+      validated: false,
+    },
   };
 
   if (useLlm) {

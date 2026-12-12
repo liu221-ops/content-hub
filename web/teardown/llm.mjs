@@ -151,10 +151,25 @@ function buildUserPrompt(bd) {
     .map(b => `  ${b.role} ${b.startSec}-${b.endSec}s（${b.chars}字）`)
     .join('\n');
 
+  // 视觉证据：画面文字、切镜强度、能量峰值
+  const vs = bd.visual?.summary || null;
+  const visualBlock = bd.visual
+    ? [
+      '画面与声音信息（来自 OCR 与音频分析，可作为写法依据）：',
+      vs?.hasBurnedInText ? `- 画面文字密度 ${vs.ocrPer10s} 条/10秒` : '- 画面几乎无烧入文字',
+      vs?.densestScreen ? `- 文字最密的一屏在 ${vs.densestScreen.t}s：${vs.densestScreen.texts.join(' / ').slice(0, 120)}` : '',
+      vs?.energyPeak ? `- 能量峰值在 ${vs.energyPeak.t}s（rms ${vs.energyPeak.rms}）` : '',
+      vs?.avgCutScore != null ? `- 平均切镜强度 ${vs.avgCutScore}` : '',
+      bd.visual.ocrText ? `- 画面文字摘录：\n${String(bd.visual.ocrText).slice(0, 600)}` : '',
+    ].filter(Boolean).join('\n')
+    : '（本条无画面分析数据，不要臆测画面内容）';
+
   return `视频标题：${bd.video.title || '未知'}
 作者：${bd.video.author || '未知'}
 总时长：${bd.video.durationSec} 秒
 节奏：每分钟 ${bd.rhythm.cutsPerMin} 次切镜，中位镜头 ${bd.rhythm.medianShotSec} 秒，整体${bd.rhythm.pacing}
+
+${visualBlock}
 
 带编号的字幕（共 ${(bd.transcript.segments || []).length} 句）：
 ${indexed}
