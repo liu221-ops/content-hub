@@ -10,6 +10,7 @@
 
 import type { AnalysisSegment, TranscriptSegment, ValidationItem, ValidationRecord } from '@shared/types';
 import { chat, extractJson } from '../llm/client';
+import { clip } from './text';
 
 function item(
   id: string,
@@ -141,7 +142,7 @@ export async function modelChecks(
   segments: AnalysisSegment[],
 ): Promise<ValidationItem[]> {
   const segLines = segments
-    .map((s, i) => `${i + 1}. [${s.label}] ${s.start.toFixed(1)}–${s.end.toFixed(1)}s（${s.chars ?? 0}字）作用：${String(s.note ?? '').slice(0, 60)}｜原话：${String(s.quote ?? '').slice(0, 130)}`)
+    .map((s, i) => `${i + 1}. [${s.label}] ${s.start.toFixed(1)}–${s.end.toFixed(1)}s（${s.chars ?? 0}字）作用：${clip(s.note, 60)}｜原话：${clip(s.quote, 130)}`)
     .join('\n');
 
   const system = `你是短视频结构审稿人。对一份已拆解的结构做四项校验，只依据给出的材料判断，不要补充你没看到的内容。

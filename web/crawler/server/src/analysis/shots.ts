@@ -10,6 +10,7 @@
 
 import type { AnalysisSegment, TimelineRow } from '@shared/types';
 import { chat, extractJson } from '../llm/client';
+import { clip } from './text';
 
 export async function writeSegmentShots(
   itemId: number,
@@ -31,8 +32,8 @@ export async function writeSegmentShots(
       const cuts = related.reduce((a, r) => a + Number(r.cuts ?? 0), 0);
       const ocr = [...new Set(related.flatMap((r) => r.ocr ?? []))].slice(0, 6);
       return `${i + 1}. [${s.label}] ${s.start.toFixed(1)}–${s.end.toFixed(1)}s（${s.chars ?? 0}字）
-   作用：${String(s.note ?? '').slice(0, 70)}
-   原话：${String(s.quote ?? '').slice(0, 70)}
+   作用：${clip(s.note, 70)}
+   原话：${clip(s.quote, 70)}
    画面实测：切点 ${cuts} 个；屏上文字 ${ocr.length ? ocr.join('、') : '无'}`;
     })
     .join('\n');
