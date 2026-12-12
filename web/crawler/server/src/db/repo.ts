@@ -387,6 +387,7 @@ export function listItems(filter: {
   monitor?: 'monitoring' | 'removed';
   hot?: boolean;
   analyzed?: boolean;
+  commercial?: string;
   q?: string;
   sort?: 'heat' | 'published';
   monitorWindowDays: number;
@@ -421,6 +422,12 @@ export function listItems(filter: {
   if (filter.analyzed) {
     conditions.push("i.analysis_state IN ('done', 'partial')");
   }
+  if (filter.commercial) {
+    const sub = `(SELECT json_extract(r.report_json, '$.commercial.verdict')
+                    FROM analysis_report r WHERE r.item_id = i.id ORDER BY r.version DESC LIMIT 1)`;
+    if (filter.commercial === 'none') conditions.push(`${sub} IS NULL`);
+    else { conditions.push(`${sub} = ?`); params.push(filter.commercial); }
+  }
   if (filter.q) {
     const pattern = `%${filter.q}%`;
     conditions.push(
@@ -439,7 +446,11 @@ export function listItems(filter: {
   const rows = db
     .prepare(
       `SELECT i.*, a.name AS account_name, a.baseline_likes,
-              m.like_count, m.comment_count, m.collect_count, m.share_count, m.fetched_at AS detail_fetched_at
+              m.like_count, m.comment_count, m.collect_count, m.share_count, m.fetched_at AS detail_fetched_at,
+              (SELECT json_extract(r.report_json, '$.commercial.verdict')
+                 FROM analysis_report r WHERE r.item_id = i.id ORDER BY r.version DESC LIMIT 1) AS commercial_verdict,
+              (SELECT json_extract(r.report_json, '$.transferability.score')
+                 FROM analysis_report r WHERE r.item_id = i.id ORDER BY r.version DESC LIMIT 1) AS transferability_score
        FROM content_item i
        LEFT JOIN account a ON a.id = i.account_id
        LEFT JOIN item_detail_snapshot m
@@ -448,7 +459,10 @@ export function listItems(filter: {
        ${orderBy}
        LIMIT ? OFFSET ?`,
     )
-    .all(...params, filter.limit, filter.offset) as unknown as ItemWithMetrics[];
+    .all(...params, filter.limit, filter.offset) as unknown as (ItemWithMetrics & {
+      commercial_verdict: string | null;
+      transferability_score: number | null;
+    })[];
 
   const total = Number(
     (db.prepare(`SELECT COUNT(*) AS n FROM content_item i ${where}`).get(...params) as { n: number }).n,
@@ -489,6 +503,9 @@ export function listItems(filter: {
       monitorDaysLeft: monitorDaysLeft(row, filter.monitorWindowDays),
       cacheState: row.cache_state,
       analysisState: row.analysis_state,
+      // 商单判定与可迁移性：来自最近一版报告，供列表直接展示（08 §4.2 要求前置可见）
+      commercial: row.commercial_verdict ?? null,
+      transferability: row.transferability_score ?? null,
       firstSeenAt: row.first_seen_at,
       lastSeenAt: row.last_seen_at,
       baselineLikes: row.baseline_likes,

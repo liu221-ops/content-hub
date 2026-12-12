@@ -28,6 +28,10 @@ type HubItem = {
   relativeHeat?: number | null;
   artifacts?: string[] | null;
   metrics?: Metrics | null;
+  /** 商单判定（来自最近一版报告） */
+  commercial?: string | null;
+  /** 可迁移性分数 */
+  transferability?: number | null;
 };
 
 type HubItemPage = { items: HubItem[]; total: number };
@@ -165,6 +169,7 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
   const [tab, setTab] = useState<'hot' | 'all' | 'analyzed'>('all');
   const [accountId, setAccountId] = useState('');
   const [monitor, setMonitor] = useState('');
+  const [commercial, setCommercial] = useState('');
   const [sort, setSort] = useState<'published' | 'heat'>('published');
   const [keyword, setKeyword] = useState('');
   const [appliedKeyword, setAppliedKeyword] = useState('');
@@ -192,6 +197,7 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
       if (tab === 'analyzed') params.analyzed = '1';
       if (accountId) params.accountId = accountId;
       if (monitor) params.monitor = monitor;
+      if (commercial) params.commercial = commercial;
       if (appliedKeyword) params.q = appliedKeyword;
 
       const [page, acc, c] = await Promise.all([
@@ -210,7 +216,7 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
     }
   };
 
-  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab, accountId, monitor, sort, appliedKeyword]);
+  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab, accountId, monitor, commercial, sort, appliedKeyword]);
 
   const loadReport = async (item: HubItem): Promise<AnalysisReport | null> => {
     try {
@@ -381,6 +387,14 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
               </select>
             )}
 
+            <select value={commercial} onChange={(e) => setCommercial(e.target.value)} className="h-8 rounded-md border border-line bg-white px-2 text-[12px]">
+              <option value="">商单</option>
+              <option value="疑似">疑似</option>
+              <option value="无">无</option>
+              <option value="待确认">待确认</option>
+              <option value="none">未判定</option>
+            </select>
+
             <select value={sort} onChange={(e) => setSort(e.target.value as 'published' | 'heat')} className="h-8 rounded-md border border-line bg-white px-2 text-[12px]">
               <option value="published">发布时间</option>
               <option value="heat">热度</option>
@@ -412,6 +426,8 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                   <th className="px-3 py-2 font-medium">发布</th>
                   {opsOnly && <th className="px-3 py-2 font-medium">赞/评/藏/转</th>}
                   <th className="px-3 py-2 font-medium">相对热度</th>
+                  <th className="px-3 py-2 font-medium">商单</th>
+                  <th className="px-3 py-2 font-medium">迁移</th>
                   {opsOnly && <th className="px-3 py-2 font-medium">详情抓取</th>}
                   {opsOnly && <th className="px-3 py-2 font-medium">监控</th>}
                   <th className="px-3 py-2 font-medium">分析状态</th>
@@ -444,6 +460,16 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                         <span className={item.relativeHeat >= 3 ? 'font-medium text-amber-600' : item.relativeHeat >= 1.5 ? 'text-emerald-600' : 'text-muted'}>
                           {item.relativeHeat.toFixed(1)}×
                         </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {item.commercial ? (
+                        <Badge tone={item.commercial === '疑似' ? 'amber' : item.commercial === '无' ? 'green' : 'gray'}>{item.commercial}</Badge>
+                      ) : <span className="text-muted">—</span>}
+                    </td>
+                    <td className="px-3 py-2 tabular-nums">
+                      {item.transferability == null ? <span className="text-muted">—</span> : (
+                        <span className={item.transferability >= 70 ? 'text-emerald-600' : item.transferability < 55 ? 'text-muted' : ''}>{item.transferability}</span>
                       )}
                     </td>
                     {opsOnly && <td className="px-3 py-2 whitespace-nowrap text-muted">{shortTime(item.detailFetchedAt)}</td>}
