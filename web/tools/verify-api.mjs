@@ -1,0 +1,84 @@
+// 验证我们自己的后端接口（不依赖 crawler 代理）
+// 用法：先启动服务（默认 8787），再 node tools/verify-api.mjs
+// 其它端口：设 VERIFY_BASE=http://127.0.0.1:8899
+const BASE = process.env.VERIFY_BASE || 'http://127.0.0.1:8787';
+
+async function call(path, init) {
+  const t0 = Date.now();
+  try {
+    const r = await fetch(BASE + path, init);
+    const text = await r.text();
+    let body = null;
+    try { body = JSON.parse(text); } catch { body = text.slice(0, 120); }
+    return { status: r.status, ms: Date.now() - t0, body };
+  } catch (e) {
+    return { status: 'ERR', ms: Date.now() - t0, body: e.message };
+  }
+}
+
+const checks = [];
+
+// 1. 健康
+let r = await call('/api/health');
+checks.push(['健康检查', r.status === 200, r]);
+
+// 2. 方法库读取
+r = await call('/api/method-cards');
+const cards = r.body?.cards ?? [];
+checks.push([
+  '方法库 GET',
+  r.status === 200 && cards.length > 0,
+  { status: r.status, ms: r.ms, cardCount: r.body?.cardCount, sample: cards[0]?.title?.slice(0, 40) },
+]);
+
+// 3. 方法库重建
+r = await call('/api/method-cards/build', { method: 'POST' });
+checks.push(['方法库重建', r.status === 200 && (r.body?.cardCount ?? 0) > 0, { status: r.status, ms: r.ms, cardCount: r.body?.cardCount }]);
+
+// 4. 反馈写入
+r = await call('/api/feedback', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ targetType: 'script', cardId: 'verify-card', blockLabel: 'Hook', verdict: '不好', comment: '验证用：开头太抽象' }),
+});
+const feedbackId = r.body?.id;
+checks.push(['反馈写入', r.status === 200 && Boolean(feedbackId), { status: r.status, id: feedbackId }]);
+
+// 5. 反馈读取
+r = await call('/api/feedback?cardId=verify-card');
+checks.push(['反馈读取', r.status === 200 && (r.body?.items?.length ?? 0) === 1, { status: r.status, count: r.body?.items?.length }]);
+
+// 6. 反馈删除
+if (feedbackId) {
+  r = await call(`/api/feedback/${encodeURIComponent(feedbackId)}`, { method: 'DELETE' });
+  checks.push(['反馈删除', r.status === 200, { status: r.status }]);
+}
+
+// 7. 账号画像（调模型，慢）
+r = await call('/api/stats/profile/3');
+checks.push([
+  '账号画像',
+  r.status === 200 && Boolean(r.body?.style),
+  {
+    status: r.status, ms: r.ms,
+    expression: r.body?.style?.expression?.value,
+    tone: r.body?.style?.tone,
+    dataSource: r.body?.dataSource?.db,
+    speech: r.body?.speechStats ?? null,
+  },
+]);
+
+// 8. 结构银行
+r = await call('/api/stats/structure-bank');
+checks.push(['结构银行', r.status === 200 && (r.body?.videos ?? 0) > 0, { status: r.status, videos: r.body?.videos, slots: r.body?.slots?.length }]);
+
+// 9. 打分
+r = await call('/api/stats/score/52');
+checks.push(['单条打分', r.status === 200, { status: r.status, heat: r.body?.heat, segments: r.body?.segments }]);
+
+console.log('=== 接口验证 ===');
+for (const [name, ok, detail] of checks) {
+  console.log(`${ok ? '✅' : '❌'} ${name.padEnd(14)} ${JSON.stringify(detail)}`);
+}
+const failed = checks.filter(([, ok]) => !ok).length;
+console.log(`\n${checks.length - failed}/${checks.length} 通过`);

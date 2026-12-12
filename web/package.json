@@ -9,7 +9,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "crawler": "npm --prefix crawler start",
-    "start:all": "node scripts/start-all.mjs"
+    "start:all": "node scripts/start-all.mjs",
+    "verify:api": "node tools/verify-api.mjs",
+    "verify:generate": "node tools/verify-generate.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
