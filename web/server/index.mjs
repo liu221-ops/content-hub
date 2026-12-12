@@ -25,6 +25,9 @@ const statsDbOk = () => stats.dbAvailable();
 // 数据目录解析（支持搬到别的盘）
 const { tokenPath: resolveTokenPath, dataRoot } = await import('./datadir.mjs');
 
+// 方法卡：从拆解报告归纳出的可复用方法
+const methodCards = await import('./method-cards.mjs');
+
 // crawler 服务（Fastify）的访问令牌：由它自己写在数据目录里。
 // 只在服务端读，不下发浏览器。数据目录支持搬到别的盘（见 datadir.mjs）。
 function readHubToken() {
@@ -782,6 +785,26 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 404, { error: 'unknown_stats_endpoint' });
         } catch (err) {
           sendJson(res, 500, { error: 'stats_failed', message: String(err && err.message || err) });
+        }
+        return;
+      }
+
+      // 方法库：从拆解报告归纳
+      if (pathname === '/api/method-cards' || pathname === '/api/method-cards/build') {
+        try {
+          if (pathname === '/api/method-cards/build') {
+            if (!statsDbOk()) { sendJson(res, 503, { error: 'hub_db_missing' }); return; }
+            sendJson(res, 200, methodCards.buildMethodCards());
+            return;
+          }
+          const stored = methodCards.readMethodCards();
+          if (!stored) {
+            sendJson(res, 200, { generatedAt: null, sourceReports: 0, cardCount: 0, cards: [] });
+            return;
+          }
+          sendJson(res, 200, stored);
+        } catch (err) {
+          sendJson(res, 500, { error: 'method_cards_failed', message: String(err && err.message || err) });
         }
         return;
       }

@@ -146,6 +146,10 @@ export const getPatternBank = (accountId?: number) =>
 export const getItemScore = (itemId: number) => reqLocal(`/api/stats/score/${itemId}`);
 export const getAccountProfile = (accountId: number) => reqLocal(`/api/stats/profile/${accountId}`);
 
+/* ---------- 方法库 ---------- */
+export const getMethodCards = () => reqLocal('/api/method-cards');
+export const buildMethodCards = () => reqLocal('/api/method-cards/build');
+
 
 /* ---------- 媒体地址（给 <img>/<video> 用，不是 JSON） ---------- */
 export const artifactUrl = (itemId: number, kind: string) => `/api/hub/api/media/artifact?itemId=${itemId}&kind=${kind}`;
