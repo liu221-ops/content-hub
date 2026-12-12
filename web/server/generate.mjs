@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import { llmPath } from './datadir.mjs';
 import { readMethodCards } from './method-cards.mjs';
+import { constraintsForCard } from './feedback.mjs';
 
 function loadLlm() {
   try {
@@ -165,6 +166,11 @@ async function writeScript(cfg, setting, card, input) {
     `各块字数额度：\n${budget}`,
     writings ? `各块写法要求：\n${writings}` : '',
     card.reusablePatterns.length ? `可套用的手法：\n${card.reusablePatterns.map((p) => '- ' + p).join('\n')}` : '',
+    // 反哺：这个方法卡之前收到的负反馈，这次必须避开
+    (() => {
+      const c = constraintsForCard(card.id);
+      return c ? `历史反馈（上一次这样写被指出过问题，这次不要重复）：\n${c}` : '';
+    })(),
     `目标总字数：约 ${input.lengthWords} 字`,
   ].filter(Boolean).join('\n\n');
 

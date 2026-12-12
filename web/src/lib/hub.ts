@@ -165,6 +165,41 @@ export const generateScript = (input: {
   body: JSON.stringify(input),
 });
 
+/* ---------- 反馈标注 ---------- */
+export type FeedbackItem = {
+  id: string;
+  targetType: 'script' | 'report';
+  targetId: string | null;
+  cardId: string | null;
+  blockLabel: string | null;
+  verdict: '好' | '不好' | '待改';
+  comment: string;
+  createdAt: string;
+};
+
+export const listFeedback = (filter: { cardId?: string; targetId?: string } = {}) => {
+  const q = new URLSearchParams();
+  if (filter.cardId) q.set('cardId', filter.cardId);
+  if (filter.targetId) q.set('targetId', filter.targetId);
+  const s = q.toString();
+  return reqLocal(`/api/feedback${s ? `?${s}` : ''}`);
+};
+
+export const addFeedback = (input: {
+  targetType?: 'script' | 'report';
+  targetId?: string | null;
+  cardId?: string | null;
+  blockLabel?: string | null;
+  verdict: '好' | '不好' | '待改';
+  comment: string;
+}) => reqLocal('/api/feedback', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(input),
+});
+
+export const deleteFeedback = (id: string) => reqLocal(`/api/feedback/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
 
 /* ---------- 媒体地址（给 <img>/<video> 用，不是 JSON） ---------- */
 export const artifactUrl = (itemId: number, kind: string) => `/api/hub/api/media/artifact?itemId=${itemId}&kind=${kind}`;

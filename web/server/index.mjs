@@ -31,6 +31,9 @@ const methodCards = await import('./method-cards.mjs');
 // 按方法生成脚本
 const generator = await import('./generate.mjs');
 
+// 反馈标注
+const feedback = await import('./feedback.mjs');
+
 // crawler 服务（Fastify）的访问令牌：由它自己写在数据目录里。
 // 只在服务端读，不下发浏览器。数据目录支持搬到别的盘（见 datadir.mjs）。
 function readHubToken() {
@@ -852,6 +855,42 @@ const server = http.createServer(async (req, res) => {
           res.end(buf);
         } catch (err) {
           sendJson(res, 502, { error: 'hub_unreachable', message: String(err && err.message || err) });
+        }
+        return;
+      }
+
+      // 反馈标注
+      if (pathname === '/api/feedback' || pathname.startsWith('/api/feedback/')) {
+        try {
+          if (req.method === 'GET') {
+            const filter = {
+              cardId: url.searchParams.get('cardId') || undefined,
+              targetId: url.searchParams.get('targetId') || undefined,
+              targetType: url.searchParams.get('targetType') || undefined,
+            };
+            sendJson(res, 200, { items: feedback.listFeedback(filter) });
+            return;
+          }
+          if (req.method === 'POST') {
+            let payload;
+            try { payload = JSON.parse(await readBody(req)); }
+            catch { sendJson(res, 400, { error: '请求体不是合法 JSON' }); return; }
+            try {
+              sendJson(res, 200, feedback.addFeedback(payload ?? {}));
+            } catch (e) {
+              sendJson(res, 400, { error: String(e && e.message || e) });
+            }
+            return;
+          }
+          const del = pathname.match(/^\/api\/feedback\/(.+)$/);
+          if (req.method === 'DELETE' && del) {
+            const ok = feedback.deleteFeedback(decodeURIComponent(del[1]));
+            sendJson(res, ok ? 200 : 404, { ok });
+            return;
+          }
+          sendJson(res, 405, { error: 'method_not_allowed' });
+        } catch (err) {
+          sendJson(res, 500, { error: 'feedback_failed', message: String(err && err.message || err) });
         }
         return;
       }

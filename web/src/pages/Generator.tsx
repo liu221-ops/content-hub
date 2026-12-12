@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { generateScript } from '../lib/hub';
+import { useEffect, useState } from 'react';
+import { generateScript, listFeedback, addFeedback, type FeedbackItem } from '../lib/hub';
 
 type Setting = {
   topicType: string; audience: string; coreProblem: string;
@@ -40,6 +40,55 @@ export function Generator() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [openIdx, setOpenIdx] = useState(0);
+
+  // 反馈标注
+  const [feedbackByCard, setFeedbackByCard] = useState<Record<string, FeedbackItem[]>>({});
+  const [annotating, setAnnotating] = useState<string | null>(null);
+  const [annotateVerdict, setAnnotateVerdict] = useState<'好' | '不好' | '待改'>('不好');
+  const [annotateText, setAnnotateText] = useState('');
+  const [annotateBusy, setAnnotateBusy] = useState(false);
+
+  const cardKey = (cardId: string, label: string) => `${cardId}::${label}`;
+
+  const loadFeedbackFor = async (cardIds: string[]) => {
+    const next: Record<string, FeedbackItem[]> = {};
+    for (const id of cardIds) {
+      try {
+        const r = await listFeedback({ cardId: id }) as { items: FeedbackItem[] };
+        next[id] = r.items ?? [];
+      } catch { next[id] = []; }
+    }
+    setFeedbackByCard(next);
+  };
+
+  useEffect(() => {
+    if (!result) return;
+    const ids = result.candidates.map((c) => c.cardId).filter(Boolean);
+    if (ids.length) void loadFeedbackFor([...new Set(ids)]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result]);
+
+  const submitAnnotation = async (c: Candidate) => {
+    if (!annotateText.trim()) return;
+    setAnnotateBusy(true);
+    try {
+      const item = await addFeedback({
+        targetType: 'script',
+        targetId: result?.generatedAt ?? null,
+        cardId: c.cardId,
+        blockLabel: annotating,
+        verdict: annotateVerdict,
+        comment: annotateText.trim(),
+      }) as FeedbackItem;
+      setFeedbackByCard((prev) => ({ ...prev, [c.cardId]: [item, ...(prev[c.cardId] ?? [])] }));
+      setAnnotating(null);
+      setAnnotateText('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '保存失败');
+    } finally {
+      setAnnotateBusy(false);
+    }
+  };
 
   const run = async () => {
     if (!topic.trim()) { setError('先写一个话题'); return; }
@@ -178,9 +227,57 @@ export function Generator() {
                             <span className="tabular-nums text-ink">{b.chars} 字</span>
                             <span className="tabular-nums text-muted">{(b.ratio * 100).toFixed(1)}%</span>
                             {b.targetChars && <span className="text-[11px] text-muted">目标 {b.targetChars}</span>}
+                            <button
+                              type="button"
+                              className="ml-auto text-[11.5px] text-brand hover:underline"
+                              onClick={() => {
+                                const key = cardKey(c.cardId, b.label);
+                                setAnnotating(annotating === key ? null : key);
+                                setAnnotateText('');
+                                setAnnotateVerdict('不好');
+                              }}
+                            >{annotating === cardKey(c.cardId, b.label) ? '取消' : '标注'}</button>
                           </div>
                           <p className="mt-1 whitespace-pre-wrap text-[12.5px] leading-6 text-ink/85">{b.text}</p>
                           {b.shot && <p className="mt-1 text-[11.5px] text-muted">画面：{b.shot}</p>}
+
+                          {/* 该块已有的标注 */}
+                          {(feedbackByCard[c.cardId] ?? []).filter((f) => f.blockLabel === b.label).map((f) => (
+                            <div key={f.id} className="mt-1.5 rounded border border-line/70 bg-[#fafafa] px-2 py-1 text-[11.5px]">
+                              <span className={`mr-1.5 rounded px-1 py-0.5 text-[10.5px] ${
+                                f.verdict === '好' ? 'bg-emerald-50 text-emerald-700'
+                                  : f.verdict === '不好' ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-700'
+                              }`}>{f.verdict}</span>
+                              <span className="text-ink/80">{f.comment}</span>
+                            </div>
+                          ))}
+
+                          {annotating === cardKey(c.cardId, b.label) && (
+                            <div className="mt-1.5 rounded border border-brand/40 bg-brand/[0.03] p-2">
+                              <div className="flex items-center gap-1.5">
+                                {(['好', '不好', '待改'] as const).map((v) => (
+                                  <button key={v} type="button" onClick={() => setAnnotateVerdict(v)}
+                                    className={`rounded border px-2 py-0.5 text-[11px] ${annotateVerdict === v ? 'border-brand bg-brand text-white' : 'border-line bg-white text-muted'}`}>
+                                    {v}
+                                  </button>
+                                ))}
+                              </div>
+                              <textarea
+                                value={annotateText}
+                                onChange={(e) => setAnnotateText(e.target.value)}
+                                rows={2}
+                                placeholder="这里为什么好 / 为什么不好，应该怎么改"
+                                className="mt-1.5 w-full rounded border border-line bg-white px-2 py-1.5 text-[12px] leading-5 outline-none focus:border-brand"
+                              />
+                              <div className="mt-1 flex items-center gap-2">
+                                <button type="button" className="btn-primary" disabled={annotateBusy || !annotateText.trim()}
+                                  onClick={() => void submitAnnotation(c)}>
+                                  {annotateBusy ? '保存中…' : '保存标注'}
+                                </button>
+                                <span className="text-[10.5px] text-muted">保存后，下次用同一张卡生成会自动避开这个问题</span>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
