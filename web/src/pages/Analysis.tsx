@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   listItems, listReports, analyzeItem, hubHealth, artifactUrl, previewUrl,
   listAccounts, addManualItem, getMediaCache, saveMediaQuota, clearMediaCache,
-  listFeedback, addFeedback, type FeedbackItem,
+  listFeedback, addFeedback, patchTranscript, type FeedbackItem,
 } from '../lib/hub';
 import { StructureBank, useScore } from './StructureBank';
 import type { Template } from '../types';
@@ -86,6 +86,13 @@ type Validation = {
   method?: { rules: string[]; model: string[] };
 };
 
+type ScreenTypes = {
+  dominant: string;
+  distribution: { type: string; count: number; share: number }[];
+  samples: { timeSec: number; type: string; note: string }[];
+  model?: string;
+};
+
 type ReportBody = {
   summary?: string; structure?: string; hooks?: string[]; reversals?: string[];
   cta?: string; reusablePatterns?: string[]; adaptationSuggestions?: string[]; risks?: string[];
@@ -93,10 +100,13 @@ type ReportBody = {
   transferability?: Transferability | null;
   timeline?: Timeline | null;
   validation?: Validation | null;
+  screenTypes?: ScreenTypes | null;
 };
 type AnalysisReport = {
   id: number; itemId: number; version: number; layers: string; status: string;
   createdAt: string; segments?: Segment[]; report?: ReportBody; degraded?: unknown[];
+  /** 转写结果（人工校订改的就是这里） */
+  transcript?: { segments?: { start: number; end: number; text: string }[]; editedAt?: string; editedCount?: number };
 };
 type ReportsResponse = { reports: AnalysisReport[]; latest: AnalysisReport | null };
 
@@ -205,6 +215,11 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
   const [segText, setSegText] = useState('');
   const [segVerdict, setSegVerdict] = useState<'好' | '不好' | '待改'>('不好');
   const [segBusy, setSegBusy] = useState(false);
+
+  // 转写人工校订
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [editingText, setEditingText] = useState('');
+  const [savingTranscript, setSavingTranscript] = useState(false);
 
   // 打开某条时载入它的标注
   useEffect(() => {
@@ -699,11 +714,28 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
 
                   {drawerTab === 'report' && (
                     <div className="space-y-4">
-                      <Block title="一句话结论" text={body?.summary} />
-                      <Block title="结构脉络" text={body?.structure} />
+                      <Block title="一句话结论" text={body?.summary} />                      <Block title="结构脉络" text={body?.structure} />
 
-                      {body?.validation && (
+                      {body?.screenTypes && (
                         <section>
+                          <h3 className="text-[13px] font-medium">画面类型</h3>
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px]">
+                            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-700">主导：{body.screenTypes.dominant}</span>
+                            {body.screenTypes.distribution.map((d) => (
+                              <span key={d.type} className="rounded border border-line px-1.5 py-0.5 text-muted">
+                                {d.type} {Math.round(d.share * 100)}%
+                              </span>
+                            ))}
+                          </div>
+                          <ul className="mt-1 space-y-0.5 text-[11.5px] text-muted">
+                            {body.screenTypes.samples.map((s, i) => (
+                              <li key={i}><span className="tabular-nums">{s.timeSec}s</span> {s.type}：{s.note}</li>
+                            ))}
+                          </ul>
+                        </section>
+                      )}
+
+                      {body?.validation && (                        <section>
                           <div className="flex flex-wrap items-baseline gap-2">
                             <h3 className="text-[13px] font-medium">逐层校验</h3>
                             <span className="text-[11px] text-muted">
@@ -913,6 +945,70 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                       <p className="text-[11.5px] text-muted">
                         {active.platform} · {active.platformId} · 抓取于 {shortTime(active.detailFetchedAt)}
                       </p>
+
+                      {/* 转写人工校订：讨论稿要求「校正重要词句」 */}
+                      {(report?.transcript?.segments?.length ?? 0) > 0 && (
+                        <section>
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            <h3 className="text-[12.5px] font-medium">转写文稿（可校订）</h3>
+                            <span className="text-[11px] text-muted">
+                              {report!.transcript!.segments!.length} 段
+                              {report!.transcript!.editedCount ? ` · 已校订 ${report!.transcript!.editedCount} 处` : ''}
+                            </span>
+                          </div>
+                          <ul className="mt-1.5 max-h-[320px] space-y-1 overflow-y-auto">
+                            {report!.transcript!.segments!.map((t, i) => (
+                              <li key={i} className="rounded border border-line/70 p-1.5">
+                                <div className="flex items-baseline gap-2 text-[11px] text-muted">
+                                  <span className="tabular-nums">{t.start.toFixed(1)}–{t.end.toFixed(1)}s</span>
+                                  {editingIdx !== i && (
+                                    <button
+                                      type="button"
+                                      className="ml-auto text-brand hover:underline"
+                                      onClick={() => { setEditingIdx(i); setEditingText(t.text); }}
+                                    >校订</button>
+                                  )}
+                                </div>
+                                {editingIdx === i ? (
+                                  <div className="mt-1">
+                                    <textarea
+                                      value={editingText}
+                                      onChange={(e) => setEditingText(e.target.value)}
+                                      rows={2}
+                                      className="w-full rounded border border-line bg-white px-2 py-1 text-[12px] leading-5 outline-none focus:border-brand"
+                                    />
+                                    <div className="mt-1 flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        className="btn-primary"
+                                        disabled={savingTranscript || editingText === t.text}
+                                        onClick={async () => {
+                                          if (!report?.id) return;
+                                          setSavingTranscript(true);
+                                          try {
+                                            await patchTranscript(report.id, [{ index: i, text: editingText }]);
+                                            setReport((prev) => {
+                                              if (!prev?.transcript?.segments) return prev;
+                                              const segs = prev.transcript.segments.map((x, k) => (k === i ? { ...x, text: editingText } : x));
+                                              return { ...prev, transcript: { ...prev.transcript, segments: segs, editedCount: (prev.transcript.editedCount ?? 0) + 1 } };
+                                            });
+                                            setEditingIdx(null);
+                                          } catch (e) {
+                                            setError(e instanceof Error ? e.message : '保存失败');
+                                          } finally { setSavingTranscript(false); }
+                                        }}
+                                      >{savingTranscript ? '保存中…' : '保存'}</button>
+                                      <button type="button" className="btn-secondary" onClick={() => setEditingIdx(null)}>取消</button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <p className="mt-0.5 text-[12px] leading-5 text-ink/80">{t.text || '（空）'}</p>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      )}
                     </div>
                   )}
                 </div>

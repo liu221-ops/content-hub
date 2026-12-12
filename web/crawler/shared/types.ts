@@ -228,6 +228,15 @@ export interface ValidationItem {
   evidence: string[];
 }
 
+/** 画面类型归类结果 */
+export interface ScreenTypeReport {
+  dominant: string;
+  distribution: { type: string; count: number; share: number }[];
+  samples: { timeSec: number; type: string; note: string }[];
+  model: string;
+  checkedAt: string;
+}
+
 /** 逐层校验记录（讨论稿要求拆解单必须带） */
 export interface ValidationRecord {
   checkedAt: string;
@@ -273,6 +282,8 @@ export interface AnalysisReportContent {
   speech?: SpeechStats | null;
   /** 逐层校验记录 */
   validation?: ValidationRecord | null;
+  /** 画面类型归类 */
+  screenTypes?: ScreenTypeReport | null;
 }
 
 export interface FeatureDegradation {
