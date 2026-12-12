@@ -121,6 +121,7 @@ export function structureBank(accountId) {
       .slice(0, 5);
 
     return {
+      generatedAt: new Date().toISOString(),
       videos: videos.length,
       avgSegments: round(videos.reduce((a, v) => a + v.segs.length, 0) / videos.length, 1),
       slots,

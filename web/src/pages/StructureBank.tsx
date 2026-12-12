@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getStructureBank, getStatsOverview, getPatternBank, getItemScore } from '../lib/hub';
+import { getStructureBank, getStatsOverview, getPatternBank, getItemScore, getAccountProfile, listAccounts } from '../lib/hub';
 
 type Slot = {
   label: string;
@@ -22,6 +22,25 @@ type Bank = {
 
 type Overview = { accounts: number; items: number; downloaded: number; analyzed: number; reports: number };
 type Patterns = { total: number; items: { text: string; account: string; itemId: number; kind?: string }[] };
+
+type Mode = { value: string | null; count: number; dist: Record<string, number> };
+type Profile = {
+  account: { id: number; name: string };
+  sampleCount: number;
+  analyzedCount: number;
+  style: {
+    expression: Mode; persona: string | null; pacing: Mode; production: string | null;
+    on_camera: string | null; tone: string | null; duration_band: Mode; cadence: string | null;
+  };
+  direction: {
+    motif: string | null; track: string | null; audience: string | null;
+    layer: string | null; shelf_life: string | null;
+  };
+  stability: Record<string, { topShare: number; stable: boolean }>;
+  generatedAt?: string;
+  dataSource?: { kind: string; db: string };
+  reasoning: { text: string | null; textError: string | null; model: string | null };
+};
 type Score = {
   itemId: number; title: string; account: string;
   likes: number | null; baselineLikes: number | null; heat: number | null; heatNote: string;
@@ -36,6 +55,37 @@ export function StructureBank() {
   const [patterns, setPatterns] = useState<Patterns | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // 账号画像
+  const [accounts, setAccounts] = useState<{ id: number; name: string }[]>([]);
+  const [profileId, setProfileId] = useState('');
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  useEffect(() => { void loadAccountsOnce(); }, []);
+
+  async function loadAccountsOnce() {
+    try {
+      const list = await listAccounts() as { id: number; name: string }[];
+      setAccounts(list ?? []);
+      if (list?.length) setProfileId(String(list[0].id));
+    } catch { /* 忽略，画像区会显示为空 */ }
+  }
+
+  async function generateProfile() {
+    if (!profileId) return;
+    setProfileBusy(true);
+    setProfileError(null);
+    try {
+      const p = await getAccountProfile(Number(profileId)) as Profile;
+      setProfile(p);
+    } catch (e) {
+      setProfileError(e instanceof Error ? e.message : '生成失败');
+    } finally {
+      setProfileBusy(false);
+    }
+  }
 
   useEffect(() => {
     (async () => {
@@ -69,6 +119,100 @@ export function StructureBank() {
 
   return (
     <div className="space-y-4">
+      {/* 账号画像 */}
+      <div className="section-panel">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="section-heading">账号画像</h2>
+            <p className="mt-1 text-[12px] text-muted">
+              风格 8 字段 + 方向 5 字段。规则算时长与节奏，读报告推断表达形态，文本模型判人设与方向。
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              value={profileId}
+              onChange={(e) => { setProfileId(e.target.value); setProfile(null); }}
+              className="h-8 rounded-md border border-line bg-white px-2 text-[12px]"
+            >
+              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              {!accounts.length && <option value="">（没有账号）</option>}
+            </select>
+            <button type="button" className="btn-primary" disabled={!profileId || profileBusy} onClick={() => void generateProfile()}>
+              {profileBusy ? '分析中…' : '生成画像'}
+            </button>
+          </div>
+        </div>
+
+        {profileError && <p className="mt-2 text-[12px] text-red-600">{profileError}</p>}
+
+        {profile && (
+          <div className="mt-3 space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-muted">
+              <span className="font-medium text-ink">{profile.account.name}</span>
+              <span>样本 {profile.sampleCount} 条 · 已拆解 {profile.analyzedCount} 条</span>
+              {profile.reasoning.model && <span>· 模型 {profile.reasoning.model}</span>}
+              {profile.generatedAt && <span>· 生成于 {new Date(profile.generatedAt).toLocaleTimeString()}</span>}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <h3 className="text-[12.5px] font-medium">风格</h3>
+                <ul className="mt-1 space-y-1 text-[12px]">
+                  {([
+                    ['expression', '表达形态'], ['persona', '人设'], ['pacing', '节奏'],
+                    ['production', '制作规格'], ['on_camera', '出镜'], ['tone', '情绪基调'],
+                    ['duration_band', '时长带'], ['cadence', '更新频率'],
+                  ] as const).map(([k, label]) => {
+                    const raw = profile.style[k];
+                    const isMode = raw && typeof raw === 'object';
+                    const val = isMode ? raw.value : raw;
+                    const stab = profile.stability[k];
+                    return (
+                      <li key={k} className="flex flex-wrap items-baseline gap-2">
+                        <span className="w-16 shrink-0 text-muted">{label}</span>
+                        <span className="text-ink">{val ?? '未测'}</span>
+                        {isMode && stab && (
+                          <span className={`text-[10.5px] ${stab.stable ? 'text-emerald-600' : 'text-amber-600'}`}>
+                            {Math.round(stab.topShare * 100)}%{stab.stable ? '稳' : '漂'}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+              <div>
+                <h3 className="text-[12.5px] font-medium">方向</h3>
+                <ul className="mt-1 space-y-1 text-[12px]">
+                  {([
+                    ['motif', '母题'], ['track', '赛道'], ['audience', '受众'],
+                    ['layer', '层级'], ['shelf_life', '时效'],
+                  ] as const).map(([k, label]) => (
+                    <li key={k} className="flex items-baseline gap-2">
+                      <span className="w-16 shrink-0 text-muted">{label}</span>
+                      <span className="text-ink">{profile.direction[k] ?? '未测'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            {profile.reasoning.text && (
+              <p className="rounded-md border border-line bg-[#fafafa] px-3 py-2 text-[11.5px] leading-5 text-muted">
+                判断依据：{profile.reasoning.text}
+              </p>
+            )}
+            {profile.reasoning.textError && (
+              <p className="text-[11.5px] text-amber-700">文本字段没跑通：{profile.reasoning.textError}</p>
+            )}
+          </div>
+        )}
+
+        {!profile && !profileBusy && (
+          <p className="mt-2 text-[12px] text-muted">选一个账号，点「生成画像」。会读它的作品标题、拆解报告与分段。</p>
+        )}
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-4">
         {[
           ['账号', ov?.accounts],
