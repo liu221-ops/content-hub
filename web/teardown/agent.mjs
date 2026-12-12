@@ -15,7 +15,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadLlmConfig, describe as describeLlm, checkLlm, enrich, listModels } from './llm.mjs';
 import { loadAsrConfig, describeAsr, checkAsr, transcribe } from './asr.mjs';
-import { describeVisual, extractVisual, summarizeVisual, ocrContext } from './visual.mjs';
+import { describeVisual, extractVisual, summarizeVisual, ocrContext, extractFaces } from './visual.mjs';
 
 // ---------- 参数 ----------
 const argv = process.argv.slice(2);
@@ -373,6 +373,46 @@ async function main() {
   const p = probeVideo(file);
   console.log(`   时长 ${p.durationSec}s · ${p.width}x${p.height} · ${p.fps}fps · 音轨 ${p.hasAudio ? '有' : '无'}`);
 
+  // 本版范围：短视频（需求文档 03 的适用范围 + 12/9 会议「先做 3–5 分钟，长视频后续扩展」）。
+  // 超长视频直接跳过并说明原因，避免跑 20 分钟才失败。
+  const MAX_DURATION_SEC = Number(llmCfg.raw?.maxDurationSec ?? 600);
+  if (p.durationSec > MAX_DURATION_SEC) {
+    const minutes = (p.durationSec / 60).toFixed(1);
+    console.log(`\n⏭  跳过：视频 ${minutes} 分钟，超过本版上限 ${MAX_DURATION_SEC / 60} 分钟`);
+    console.log('   原因：长视频的 ASR 上传会超限、视觉提取耗时随长度线性增长，');
+    console.log('   需求文档把 10 分钟以上列为后续扩展，本版不做。');
+    const skipped = {
+      schemaVersion: '1.0',
+      generatedAt: new Date().toISOString(),
+      generator: 'teardown-agent/1.0',
+      video: {
+        id: meta.id || path.basename(file, path.extname(file)),
+        url: meta.url || null, title: meta.title || null, author: meta.author || null,
+        publishedAt: meta.publishedAt || null,
+        durationSec: p.durationSec, width: p.width, height: p.height, fps: p.fps,
+        metrics: meta.metrics || {},
+      },
+      media: { file, frames: [], contactSheet: null },
+      rhythm: null, visual: null, faces: null,
+      transcript: { source: 'skipped', segments: [], totalChars: 0 },
+      layers: { L1_summary: { gist: null, confidence: 'skipped' }, L2_structure: { blocks: [], confidence: 'skipped' }, L3_craft: { items: [], confidence: 'skipped' } },
+      hook: { type: null, line: null, confidence: 'skipped' },
+      methodCards: [],
+      quality: {
+        level: 'skipped',
+        degraded: ['video_too_long'],
+        note: `超过本版上限 ${MAX_DURATION_SEC / 60} 分钟，未做拆解`,
+        validated: false,
+      },
+    };
+    fs.writeFileSync(path.join(outDir, 'breakdown.json'), JSON.stringify(skipped, null, 2), 'utf8');
+    fs.writeFileSync(path.join(outDir, 'report.md'),
+      `# 已跳过\n\n视频时长 ${minutes} 分钟，超过本版上限 ${MAX_DURATION_SEC / 60} 分钟。\n\n` +
+      `需求文档把 10 分钟以上长视频列为后续扩展；本版聚焦 3–5 分钟短视频。\n`, 'utf8');
+    console.log('   已写入跳过标记，批量任务会继续下一条');
+    return;
+  }
+
   console.log('② 检测切镜…');
   const cuts = scenes(file);
   const cutsPerMin = p.durationSec ? Math.round((cuts.length / (p.durationSec / 60)) * 10) / 10 : 0;
@@ -395,6 +435,7 @@ async function main() {
   let visual = null;
   let visualSummary = null;
   let visualDegraded = [];
+  let faces = null;
   if (useVisual) {
     console.log('④b 视觉特征（切镜强度 / 画面文字 / 能量 / 情绪）…');
     const visualOpts = llmCfg.raw?.visual || {};
@@ -409,6 +450,14 @@ async function main() {
     } else {
       console.log(`   跳过：${v.reason}`);
       visualDegraded = v.degraded;
+    }
+
+    // 人脸检测：确定性算法，用来替代"让模型看有没有人"
+    if (visualOpts.faces !== false) {
+      console.log('④c 人脸检测…');
+      const f = await extractFaces(file, outDir, (m) => console.log(m), { samples: visualOpts.faceSamples || 12 });
+      if (f.ok) faces = f.faces;
+      else console.log(`   跳过：${f.reason}`);
     }
   }
 
@@ -459,6 +508,13 @@ async function main() {
     },
     media: { file, frames, contactSheet: contact },
     rhythm: { cuts: cuts.map(c => Math.round(c * 10) / 10), cutsPerMin, medianShotSec: medianShot, pacing, ...audio },
+    faces: faces ? {
+      hasFace: (faces.faceFrameRatio || 0) > 0,
+      faceFrameRatio: faces.faceFrameRatio,
+      maxFaceRatio: faces.maxFaceRatio,
+      bigFaceFrameRatio: faces.bigFaceFrameRatio,
+      frames: faces.frames,
+    } : null,
     visual: visual ? {
       ...visual,
       summary: visualSummary,

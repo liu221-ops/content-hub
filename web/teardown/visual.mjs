@@ -20,6 +20,8 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(HERE, 'scripts', 'features_video.py');
+const FACE_SCRIPT = path.join(HERE, 'scripts', 'detect_faces.py');
+const FACE_MODEL = path.join(HERE, 'models', 'face_detection_yunet_2023mar.onnx');
 
 const CANDIDATES = [
   process.env.TEARDOWN_PYTHON,
@@ -161,6 +163,52 @@ export function summarizeVisual(features, durationSec) {
     avgCutScore: avgScore,
     hasBurnedInText: ocr.length > 0,
   };
+}
+
+/**
+ * 人脸检测（确定性算法，替代让语言模型"看有没有人"）
+ *
+ * 为什么单独做：抽查发现语言模型判 on_camera 时，会把"满屏马斯克的照片"判成真人出镜，
+ * 又会漏掉右下角圆形小窗里的博主。判断"画面里有没有脸"是算法问题，不该靠 prompt。
+ *
+ * 但它也测不出"这张脸是不是创作者本人" —— 那需要跨视频人脸比对。
+ * 所以输出只给可测的量：有没有脸、脸占多大、出现在多少比例的帧里。
+ */
+export async function extractFaces(videoFile, outDir, log = () => {}, opts = {}) {
+  const py = findPython();
+  const ff = findFfmpeg();
+  if (!py || !ff) return { ok: false, faces: null, reason: 'python_or_ffmpeg_missing' };
+  if (!fs.existsSync(FACE_SCRIPT)) return { ok: false, faces: null, reason: 'script_missing' };
+  if (!fs.existsSync(FACE_MODEL)) return { ok: false, faces: null, reason: 'model_missing' };
+
+  const out = path.join(outDir, '_faces.json');
+  const so = path.join(outDir, '_faces.out');
+  const se = path.join(outDir, '_faces.err');
+  const oFd = fs.openSync(so, 'w');
+  const eFd = fs.openSync(se, 'w');
+  const t0 = Date.now();
+  let failed = null;
+  try {
+    execFileSync(py, [
+      FACE_SCRIPT, '--video', videoFile, '--out', out,
+      '--ffmpeg', ff, '--model', FACE_MODEL,
+      '--samples', String(opts.samples || 12),
+    ], { stdio: ['ignore', oFd, eFd], timeout: 5 * 60 * 1000 });
+  } catch (e) { failed = e.message; }
+  finally { fs.closeSync(oFd); fs.closeSync(eFd); }
+
+  const ms = Date.now() - t0;
+  if (!fs.existsSync(out)) {
+    try { fs.unlinkSync(so); fs.unlinkSync(se); } catch { }
+    return { ok: false, faces: null, reason: (failed || 'no_output').slice(0, 160), ms };
+  }
+  let faces = null;
+  try { faces = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { }
+  try { fs.unlinkSync(so); fs.unlinkSync(se); fs.unlinkSync(out); } catch { }
+
+  if (!faces || faces.error) return { ok: false, faces: null, reason: faces?.error || 'bad_json', ms };
+  log(`   人脸检测 ${ms}ms · 有脸帧 ${Math.round(faces.faceFrameRatio * 100)}% · 最大人脸 ${(faces.maxFaceRatio * 100).toFixed(1)}%`);
+  return { ok: true, faces, ms };
 }
 
 /** 把画面文字压成一段给 LLM 看的上下文（去重 + 限长） */
