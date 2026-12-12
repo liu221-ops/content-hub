@@ -89,7 +89,7 @@ export function MethodLibrary() {
         <div>
           <h1 className="section-heading">方法库</h1>
           <p className="mt-1 text-[12.5px] text-muted">
-            从已拆解的{videoOrReport(data?.sourceReports)}归纳出可复用的方法。
+            从{reportCountText(data?.sourceReports)}归纳出可复用的方法。
             同一结构特征的多条视频归到一张卡，样本越多检验等级越高。
           </p>
         </div>
@@ -228,6 +228,6 @@ export function MethodLibrary() {
   );
 }
 
-function videoOrReport(n?: number) {
+function reportCountText(n?: number) {
   return n ? `${n} 份拆解报告` : '拆解报告';
 }
