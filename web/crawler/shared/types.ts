@@ -160,6 +160,57 @@ export interface AnalysisSegment {
   start: number;
   end: number;
   note: string;
+  /** 本段口播字数（由字幕逐条落位后统计，不估算） */
+  chars?: number;
+  /** 本段字数占全片口播字数的比例，0–1 */
+  ratio?: number;
+  /** 本段对应的原始字幕文本，用于回查原话 */
+  quote?: string;
+}
+
+/** 商单判定：无 / 疑似 / 待确认。结论必须带证据 */
+export interface CommercialVerdict {
+  verdict: '无' | '疑似' | '待确认';
+  /** 0–1，模型自评置信度 */
+  confidence: number;
+  /** 判断依据，必须引用材料里的具体内容 */
+  evidence: string[];
+  reason: string;
+}
+
+/** 可迁移性：这条视频的结构/手法能否被别的选题复用 */
+export interface Transferability {
+  /** 0–100 */
+  score: number;
+  level: '低' | '中' | '高';
+  reasons: string[];
+  /** 复用前需要具备的条件（素材、场景、资源） */
+  requirements: string[];
+}
+
+/** 时间轴对齐表的一行：一个结构段 + 落在它区间内的各类信号 */
+export interface TimelineRow {
+  start: number;
+  end: number;
+  label: string;
+  note: string;
+  text: string;
+  cuts: number;
+  ocr: string[];
+  energyAvg: number | null;
+  energyPeak: number | null;
+}
+
+export interface Timeline {
+  durationSec: number;
+  signals: {
+    transcript: number;
+    cuts: number;
+    ocr: number;
+    energy: number;
+    degraded: string[];
+  };
+  rows: TimelineRow[];
 }
 
 export interface AnalysisReportContent {
@@ -171,6 +222,12 @@ export interface AnalysisReportContent {
   reusablePatterns: string[];
   adaptationSuggestions: string[];
   risks: string[];
+  /** 商单判定；缺失表示本次没产出 */
+  commercial?: CommercialVerdict | null;
+  /** 可迁移性；缺失表示本次没产出 */
+  transferability?: Transferability | null;
+  /** 时间轴对齐表 */
+  timeline?: Timeline | null;
 }
 
 export interface FeatureDegradation {

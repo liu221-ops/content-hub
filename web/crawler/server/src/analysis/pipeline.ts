@@ -12,6 +12,7 @@ import { chat, extractJson } from '../llm/client';
 import { extractAudio } from '../media/artifacts';
 import { runLocalFeatures } from './features';
 import { normalizeReport, normalizeSegments } from './normalize';
+import { attachSegmentStats, buildTimeline } from './timeline';
 
 const SEGMENT_LABELS = ['Hook', '痛点', '论证', '演示', '反转', 'CTA'] as const;
 
@@ -29,6 +30,23 @@ const INTERPRET_SYSTEM = `你是短视频拆解顾问。输入是一条视频的
 1. 只依据给定材料，材料没有的信息不得编造，尤其是播放量、转化率等数字；
 2. 结论要具体到可执行的手法，不写空泛评价；
 3. 拿不准的地方写进 risks，而不是写成确定结论。
+另外要做两项判断：
+A. 商单判定 commercial：他是否在给某个品牌/产品做付费推广。
+   - 「无」= 正常的测评、资讯、科普、使用体验。提到品牌、参加发布会、夸产品都属于这一类，不是商单；
+   - 「疑似」= 出现明确的推广信号，至少满足一条：口播直接推销并引导购买、给出优惠码/折扣码、
+     出现"赞助/合作/广告/官方邀请"等表述、通篇只讲一个品牌且没有负面或对比、明显以带货为目的；
+   - 「待确认」= 材料不足以判断（例如只有字幕没有画面，或字幕里听不出推广意图）；
+   - 注意：科技测评博主经常深度讲某个品牌，这本身不是商单，不要因为品牌曝光多就判「疑似」；
+   - evidence 必须引用材料里的具体内容（原句或屏上文字），没有证据就留空数组；
+   - confidence 是 0–1 的自评，证据越硬越高。
+B. 可迁移性 transferability：这条视频的结构与手法换到别的选题还能不能用。
+   - score 用这四档参照打分：
+     · 20 以下：完全依赖特定人物或特定事件，离开就没法用；
+     · 20–49：结构松散或高度依赖一手素材，迁移价值低；
+     · 50–74：结构清晰但要满足比较苛刻的素材条件；
+     · 75 以上：结构明确、条件宽松，换选题照样能套。
+   - 不要一律给高分，拿不准就给中间档；
+   - reasons 说明为什么能/不能复用；requirements 列复用前必须满足的条件。
 只输出 JSON：
 {"summary":"一句话概括这条视频为什么成立",
  "structure":"表达结构概述",
@@ -37,7 +55,9 @@ const INTERPRET_SYSTEM = `你是短视频拆解顾问。输入是一条视频的
  "cta":"行动号召内容，没有则为 null",
  "reusablePatterns":["可复用套路"],
  "adaptationSuggestions":["换到自己的选题时怎么改"],
- "risks":["不确定或需要人工复核的点"]}`;
+ "risks":["不确定或需要人工复核的点"],
+ "commercial":{"verdict":"无","confidence":0.8,"evidence":["原句或屏上文字"],"reason":"判断依据"},
+ "transferability":{"score":65,"reasons":["..."],"requirements":["..."]}}`;
 
 let asrChain: Promise<unknown> = Promise.resolve();
 
@@ -89,25 +109,43 @@ async function interpretWithDeepModel(
   const segmentText = segments
     .map((segment) => `${segment.label} ${segment.start.toFixed(1)}-${segment.end.toFixed(1)}：${segment.note}`)
     .join('\n');
-  const result = await chat({
-    role: 'deep',
-    itemId,
-    messages: [
-      { role: 'system', content: INTERPRET_SYSTEM },
-      {
-        role: 'user',
-        content: [
-          `标题：${input.title || '无'}`,
-          `文案：${input.text || '无'}`,
-          `发布时间：${input.publishedAt ?? '未知'}`,
-          `客观数据：${formatMetrics(input.metrics)}`,
-          `功能分段：\n${segmentText || '无'}`,
-          `字幕：\n${formatTranscript(transcript.segments)}`,
-        ].join('\n\n'),
-      },
-    ],
-  });
-  return normalizeReport(extractJson<Record<string, unknown>>(result.content));
+  const buildMessages = (extra?: string) => [
+    { role: 'system' as const, content: INTERPRET_SYSTEM },
+    {
+      role: 'user' as const,
+      content: [
+        `标题：${input.title || '无'}`,
+        `文案：${input.text || '无'}`,
+        `发布时间：${input.publishedAt ?? '未知'}`,
+        `客观数据：${formatMetrics(input.metrics)}`,
+        `功能分段：\n${segmentText || '无'}`,
+        `字幕：\n${formatTranscript(transcript.segments)}`,
+        ...(extra ? [extra] : []),
+      ].join('\n\n'),
+    },
+  ];
+
+  const result = await chat({ role: 'deep', itemId, messages: buildMessages() });
+  const content = normalizeReport(extractJson<Record<string, unknown>>(result.content));
+
+  // 模型偶尔会漏掉 commercial / transferability 两个字段。
+  // 缺任何一个就补一次，并明确点出来，避免报告里出现"未产出"的空洞。
+  if (!content.commercial || !content.transferability) {
+    const missing = [
+      !content.commercial ? 'commercial' : null,
+      !content.transferability ? 'transferability' : null,
+    ].filter(Boolean).join(' 和 ');
+    const retry = await chat({
+      role: 'deep',
+      itemId,
+      messages: buildMessages(`上一次输出缺少 ${missing}，这次必须包含，且按给定结构填写。`),
+    });
+    const second = normalizeReport(extractJson<Record<string, unknown>>(retry.content));
+    content.commercial = content.commercial ?? second.commercial ?? null;
+    content.transferability = content.transferability ?? second.transferability ?? null;
+  }
+
+  return content;
 }
 
 export type ProgressReporter = (layer: string, message: string) => void;
@@ -128,7 +166,10 @@ export async function analyzeItem(itemId: number, onProgress?: ProgressReporter)
   if (transcript.segments.length === 0) throw new Error('asr_empty');
 
   onProgress?.('segment', '功能分段');
-  const segments = await segmentWithLightModel(itemId, transcript);
+  const rawSegments = await segmentWithLightModel(itemId, transcript);
+
+  // 字数、占比、原文引用：确定性计算，不靠模型
+  const segments = attachSegmentStats(rawSegments, transcript.segments);
 
   onProgress?.('interpret', '技巧解读');
   const content = await interpretWithDeepModel(
@@ -142,6 +183,10 @@ export async function analyzeItem(itemId: number, onProgress?: ProgressReporter)
     transcript,
     segments,
   );
+
+  // 时间轴对齐表：把转写/切点/OCR/能量按结构段归位
+  const timeline = buildTimeline(segments, transcript.segments, local.features, local.degraded);
+  content.timeline = timeline;
 
   return insertAnalysisReport({
     itemId,
