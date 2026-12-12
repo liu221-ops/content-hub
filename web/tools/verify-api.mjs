@@ -70,6 +70,43 @@ if (feedbackId) {
   checks.push(['反馈删除', r.status === 200, { status: r.status }]);
 }
 
+/* ---------- 错误路径 ---------- */
+// 空意见的标注应被拒绝
+r = await call('/api/feedback', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ targetType: 'script', verdict: '不好', comment: '   ' }),
+});
+checks.push(['空标注被拒', r.status === 400 && r.body?.error === 'comment_required', { status: r.status, error: r.body?.error }]);
+
+// 不存在的标注
+r = await call('/api/feedback/fb-not-exist', { method: 'DELETE' });
+checks.push(['删不存在标注', r.status === 404, { status: r.status }]);
+
+// 不存在的生成记录
+r = await call('/api/generations/gen-not-exist');
+checks.push(['查不存在生成', r.status === 404, { status: r.status }]);
+
+// 空话题
+r = await call('/api/generate', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ topic: '   ' }),
+});
+checks.push(['空话题被拒', r.status === 400 && r.body?.error === 'topic_required', { status: r.status, error: r.body?.error }]);
+
+// 非法 JSON
+r = await call('/api/generate', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: '{不是 JSON',
+});
+checks.push(['非法请求体被拒', r.status === 400, { status: r.status }]);
+
+// GET 打生成接口应 405
+r = await call('/api/generate');
+checks.push(['方法不对被拒', r.status === 405, { status: r.status }]);
+
 // 7. 账号画像（调模型，慢）
 r = await call('/api/stats/profile/3');
 checks.push([
