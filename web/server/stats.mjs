@@ -138,8 +138,10 @@ export function patternBank(accountId) {
   const db = openDb();
   try {
     const rows = db.prepare(`
-      select r.item_id, r.report_json, i.account_name
-      from analysis_report r join content_item i on i.id = r.item_id
+      select r.item_id, r.report_json, a.name as account_name
+      from analysis_report r
+      join content_item i on i.id = r.item_id
+      left join account a on a.id = i.account_id
       where r.report_json is not null ${accountId ? 'and i.account_id = ?' : ''}
     `).all(...(accountId ? [accountId] : []));
 

@@ -39,16 +39,25 @@ export function StructureBank() {
 
   useEffect(() => {
     (async () => {
-      try {
-        const [b, o, p] = await Promise.all([getStructureBank(), getStatsOverview(), getPatternBank()]);
-        setBank(b as Bank);
-        setOv(o as Overview);
-        setPatterns(p as Patterns);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : '读取失败');
-      } finally {
-        setLoading(false);
+      // 三个接口分开拿：任何一个挂了，其余部分照常显示，并指出是哪个失败
+      const [b, o, p] = await Promise.allSettled([
+        getStructureBank(), getStatsOverview(), getPatternBank(),
+      ]);
+      if (b.status === 'fulfilled') setBank(b.value as Bank);
+      if (o.status === 'fulfilled') setOv(o.value as Overview);
+      if (p.status === 'fulfilled') setPatterns(p.value as Patterns);
+
+      const failed = [
+        b.status === 'rejected' ? '结构统计' : null,
+        o.status === 'rejected' ? '总览' : null,
+        p.status === 'rejected' ? '套路库' : null,
+      ].filter(Boolean);
+      if (failed.length) {
+        const reason = [b, o, p].find((x) => x.status === 'rejected');
+        const msg = reason && 'reason' in reason && reason.reason instanceof Error ? reason.reason.message : '';
+        setError(`${failed.join('、')}读取失败${msg ? `（${msg}）` : ''}`);
       }
+      setLoading(false);
     })();
   }, []);
 
