@@ -18,3 +18,5 @@ server/*.tmp
 # 本机数据目录指针（每台机器不同，不提交）
 hub-data-dir.txt
 
+
+# 页面冒烟测试的临时产物.cache-ssr-*/

@@ -123,5 +123,7 @@ export function resolveEndpoint(role: LlmRole): LlmEndpoint | null {
   const config = loadLlmConfig();
   const byId = (id: string | null): LlmEndpoint | null =>
     id ? (config.endpoints.find((endpoint) => endpoint.id === id) ?? null) : null;
-  return byId(config.roles[role]) ?? byId(config.roles.fallback);
+  // 角色没配时回落到第一个端点：
+  // 只配了一个端点却不设角色，是最常见的配置状态，这时不该让分析直接报 llm_not_configured。
+  return byId(config.roles[role]) ?? byId(config.roles.fallback) ?? config.endpoints[0] ?? null;
 }

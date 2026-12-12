@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   listItems, listReports, analyzeItem, hubHealth, artifactUrl, previewUrl,
   listAccounts, addManualItem, getMediaCache, saveMediaQuota, clearMediaCache,
+  listFeedback, addFeedback, type FeedbackItem,
 } from '../lib/hub';
 import { StructureBank, useScore } from './StructureBank';
 import type { Template } from '../types';
@@ -28,16 +29,55 @@ type HubItem = {
   relativeHeat?: number | null;
   artifacts?: string[] | null;
   metrics?: Metrics | null;
+  /** 商单判定（来自最近一版报告） */
+  commercial?: string | null;
+  /** 可迁移性分数 */
+  transferability?: number | null;
 };
 
 type HubItemPage = { items: HubItem[]; total: number };
 type Account = { id: number; name: string };
 type Cache = { bytes: number; files: number; quotaBytes: number; quotaGb: number };
 
-type Segment = { label: string; start: number; end: number; note?: string };
+type Segment = {
+  label: string; start: number; end: number; note?: string;
+  chars?: number; ratio?: number; quote?: string;
+};
+
+type CommercialVerdict = {
+  verdict: '无' | '疑似' | '待确认';
+  confidence: number;
+  evidence: string[];
+  reason: string;
+};
+
+type Transferability = {
+  score: number;
+  level: '低' | '中' | '高';
+  reasons: string[];
+  requirements: string[];
+  calibrated?: boolean;
+  tier?: 'A' | 'B' | 'C' | 'D';
+  calibrationNote?: string;
+};
+
+type TimelineRow = {
+  start: number; end: number; label: string; note: string; text: string;
+  cuts: number; ocr: string[]; energyAvg: number | null; energyPeak: number | null;
+};
+
+type Timeline = {
+  durationSec: number;
+  signals: { transcript: number; cuts: number; ocr: number; energy: number; degraded: string[] };
+  rows: TimelineRow[];
+};
+
 type ReportBody = {
   summary?: string; structure?: string; hooks?: string[]; reversals?: string[];
   cta?: string; reusablePatterns?: string[]; adaptationSuggestions?: string[]; risks?: string[];
+  commercial?: CommercialVerdict | null;
+  transferability?: Transferability | null;
+  timeline?: Timeline | null;
 };
 type AnalysisReport = {
   id: number; itemId: number; version: number; layers: string; status: string;
@@ -130,6 +170,7 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
   const [tab, setTab] = useState<'hot' | 'all' | 'analyzed'>('all');
   const [accountId, setAccountId] = useState('');
   const [monitor, setMonitor] = useState('');
+  const [commercial, setCommercial] = useState('');
   const [sort, setSort] = useState<'published' | 'heat'>('published');
   const [keyword, setKeyword] = useState('');
   const [appliedKeyword, setAppliedKeyword] = useState('');
@@ -142,7 +183,30 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
   const [active, setActive] = useState<HubItem | null>(null);
   const [report, setReport] = useState<AnalysisReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
+
+  // 报告分段标注
+  const [reportFeedback, setReportFeedback] = useState<Record<number, FeedbackItem[]>>({});
+  const [annotatingSeg, setAnnotatingSeg] = useState<string | null>(null);
+  const [segText, setSegText] = useState('');
+  const [segVerdict, setSegVerdict] = useState<'好' | '不好' | '待改'>('不好');
+  const [segBusy, setSegBusy] = useState(false);
+
+  // 打开某条时载入它的标注
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await listFeedback({ targetId: String(active.id) }) as { items: FeedbackItem[] };
+        if (!cancelled) {
+          setReportFeedback((prev) => ({ ...prev, [active.id]: (r.items ?? []).filter((x) => x.targetType === 'report') }));
+        }
+      } catch { /* 没标注就算了 */ }
+    })();
+    return () => { cancelled = true; };
+  }, [active]);
   const [playing, setPlaying] = useState<HubItem | null>(null);
+  const [drawerTab, setDrawerTab] = useState<'report' | 'timeline' | 'raw'>('report');
 
   const load = async () => {
     setLoading(true);
@@ -156,6 +220,7 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
       if (tab === 'analyzed') params.analyzed = '1';
       if (accountId) params.accountId = accountId;
       if (monitor) params.monitor = monitor;
+      if (commercial) params.commercial = commercial;
       if (appliedKeyword) params.q = appliedKeyword;
 
       const [page, acc, c] = await Promise.all([
@@ -174,7 +239,7 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
     }
   };
 
-  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab, accountId, monitor, sort, appliedKeyword]);
+  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab, accountId, monitor, commercial, sort, appliedKeyword]);
 
   const loadReport = async (item: HubItem): Promise<AnalysisReport | null> => {
     try {
@@ -345,6 +410,14 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
               </select>
             )}
 
+            <select value={commercial} onChange={(e) => setCommercial(e.target.value)} className="h-8 rounded-md border border-line bg-white px-2 text-[12px]">
+              <option value="">商单</option>
+              <option value="疑似">疑似</option>
+              <option value="无">无</option>
+              <option value="待确认">待确认</option>
+              <option value="none">未判定</option>
+            </select>
+
             <select value={sort} onChange={(e) => setSort(e.target.value as 'published' | 'heat')} className="h-8 rounded-md border border-line bg-white px-2 text-[12px]">
               <option value="published">发布时间</option>
               <option value="heat">热度</option>
@@ -376,6 +449,8 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                   <th className="px-3 py-2 font-medium">发布</th>
                   {opsOnly && <th className="px-3 py-2 font-medium">赞/评/藏/转</th>}
                   <th className="px-3 py-2 font-medium">相对热度</th>
+                  <th className="px-3 py-2 font-medium">商单</th>
+                  <th className="px-3 py-2 font-medium">迁移</th>
                   {opsOnly && <th className="px-3 py-2 font-medium">详情抓取</th>}
                   {opsOnly && <th className="px-3 py-2 font-medium">监控</th>}
                   <th className="px-3 py-2 font-medium">分析状态</th>
@@ -408,6 +483,16 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                         <span className={item.relativeHeat >= 3 ? 'font-medium text-amber-600' : item.relativeHeat >= 1.5 ? 'text-emerald-600' : 'text-muted'}>
                           {item.relativeHeat.toFixed(1)}×
                         </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {item.commercial ? (
+                        <Badge tone={item.commercial === '疑似' ? 'amber' : item.commercial === '无' ? 'green' : 'gray'}>{item.commercial}</Badge>
+                      ) : <span className="text-muted">—</span>}
+                    </td>
+                    <td className="px-3 py-2 tabular-nums">
+                      {item.transferability == null ? <span className="text-muted">—</span> : (
+                        <span className={item.transferability >= 70 ? 'text-emerald-600' : item.transferability < 55 ? 'text-muted' : ''}>{item.transferability}</span>
                       )}
                     </td>
                     {opsOnly && <td className="px-3 py-2 whitespace-nowrap text-muted">{shortTime(item.detailFetchedAt)}</td>}
@@ -557,33 +642,231 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
               </div>
             )}
 
-            {!reportLoading && report && (
-              <div className="mt-4 space-y-4">
-                <Block title="一句话结论" text={body?.summary} />
-                <Block title="结构脉络" text={body?.structure} />
-                {segments.length > 0 && (
-                  <section>
-                    <h3 className="text-[13px] font-medium">结构分段</h3>
-                    <ul className="mt-1.5 space-y-1.5">
-                      {segments.map((s, i) => (
-                        <li key={i} className="flex flex-wrap items-baseline gap-2 text-[12.5px]">
-                          <span className="w-[72px] shrink-0 tabular-nums text-muted">{Math.round(s.start)}–{Math.round(s.end)}s</span>
-                          <Badge tone="blue">{s.label}</Badge>
-                          <span className="min-w-0 flex-1 text-ink/80">{s.note}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
-                <Block title="开头钩子" items={body?.hooks} />
-                <Block title="反转点" items={body?.reversals} />
-                <Block title="收尾与引导" text={body?.cta} />
-                <Block title="可复用套路" items={body?.reusablePatterns} />
-                <Block title="换选题怎么用" items={body?.adaptationSuggestions} />
-                <Block title="待复核" tone="amber" items={body?.risks} />
-                <p className="pt-1 text-[11.5px] text-muted">{report.layers} · v{report.version} · {report.status}</p>
-              </div>
-            )}
+            {!reportLoading && report && (() => {
+              const commercial = body?.commercial ?? null;
+              const transfer = body?.transferability ?? null;
+              const timeline = body?.timeline ?? null;
+              const commercialTone = commercial?.verdict === '疑似' ? 'amber' : commercial?.verdict === '待确认' ? 'gray' : 'green';
+              return (
+                <div className="mt-4 space-y-4">
+                  {/* 商单判定 + 可迁移性：报告头必须有 */}
+                  <div className="flex flex-wrap gap-2 text-[11.5px]">
+                    <span className={`rounded border px-2 py-0.5 ${
+                      commercialTone === 'amber' ? 'border-amber-200 bg-amber-50 text-amber-700'
+                        : commercialTone === 'green' ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : 'border-line bg-[#f4f6f9] text-muted'
+                    }`}>
+                      商单：{commercial ? `${commercial.verdict}（置信 ${commercial.confidence}）` : '本次未产出'}
+                    </span>
+                    <span className={`rounded border px-2 py-0.5 ${
+                      transfer ? (transfer.level === '高' ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : transfer.level === '中' ? 'border-amber-200 bg-amber-50 text-amber-700'
+                          : 'border-line bg-[#f4f6f9] text-muted') : 'border-line bg-[#f4f6f9] text-muted'
+                    }`}>
+                      可迁移性：{transfer ? `${transfer.score} 分（${transfer.level}）` : '本次未产出'}
+                    </span>
+                    <span className="rounded border border-line bg-[#fafafa] px-2 py-0.5 text-muted">
+                      {report.layers} · v{report.version}
+                    </span>
+                  </div>
+
+                  {/* 三页签 */}
+                  <div className="flex gap-0.5 border-b border-line">
+                    {([['report', '拆解报告'], ['timeline', '时间轴信号'], ['raw', '原始物料']] as const).map(([k, label]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setDrawerTab(k)}
+                        className={`border-b-2 px-2.5 py-1.5 text-[12.5px] ${drawerTab === k ? 'border-brand font-medium text-brand' : 'border-transparent text-muted hover:text-ink'}`}
+                      >{label}</button>
+                    ))}
+                  </div>
+
+                  {drawerTab === 'report' && (
+                    <div className="space-y-4">
+                      <Block title="一句话结论" text={body?.summary} />
+                      <Block title="结构脉络" text={body?.structure} />
+
+                      {segments.length > 0 && (
+                        <section>
+                          <h3 className="text-[13px] font-medium">结构分段与篇幅</h3>
+                          <ul className="mt-1.5 space-y-2">
+                            {segments.map((s, i) => {
+                              const key = `${active.id}::${s.label}::${i}`;
+                              const notes = (reportFeedback[active.id] ?? []).filter((f) => f.blockLabel === key.split('::').slice(1).join('::'));
+                              return (
+                                <li key={i} className="rounded-md border border-line/70 p-2">
+                                  <div className="flex flex-wrap items-baseline gap-2 text-[12.5px]">
+                                    <span className="w-[70px] shrink-0 tabular-nums text-muted">{s.start.toFixed(1)}–{s.end.toFixed(1)}s</span>
+                                    <Badge tone="blue">{s.label}</Badge>
+                                    {s.chars != null && <span className="tabular-nums text-ink">{s.chars} 字</span>}
+                                    {s.ratio != null && <span className="tabular-nums text-muted">{(s.ratio * 100).toFixed(1)}%</span>}
+                                    <button
+                                      type="button"
+                                      className="ml-auto text-[11.5px] text-brand hover:underline"
+                                      onClick={() => {
+                                        setAnnotatingSeg(annotatingSeg === key ? null : key);
+                                        setSegText('');
+                                        setSegVerdict('不好');
+                                      }}
+                                    >{annotatingSeg === key ? '取消' : '标注'}</button>
+                                  </div>
+                                  {s.note && <p className="mt-1 text-[12px] leading-5 text-ink/80">{s.note}</p>}
+                                  {s.quote && (
+                                    <p className="mt-1 border-l-2 border-line pl-2 text-[11.5px] leading-5 text-muted">
+                                      原话：{s.quote.slice(0, 120)}
+                                    </p>
+                                  )}
+
+                                  {notes.map((f) => (
+                                    <div key={f.id} className="mt-1.5 rounded border border-line/70 bg-[#fafafa] px-2 py-1 text-[11.5px]">
+                                      <span className={`mr-1.5 rounded px-1 py-0.5 text-[10.5px] ${
+                                        f.verdict === '好' ? 'bg-emerald-50 text-emerald-700'
+                                          : f.verdict === '不好' ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-700'
+                                      }`}>{f.verdict}</span>
+                                      <span className="text-ink/80">{f.comment}</span>
+                                    </div>
+                                  ))}
+
+                                  {annotatingSeg === key && (
+                                    <div className="mt-1.5 rounded border border-brand/40 bg-brand/[0.03] p-2">
+                                      <div className="flex items-center gap-1.5">
+                                        {(['好', '不好', '待改'] as const).map((v) => (
+                                          <button key={v} type="button" onClick={() => setSegVerdict(v)}
+                                            className={`rounded border px-2 py-0.5 text-[11px] ${segVerdict === v ? 'border-brand bg-brand text-white' : 'border-line bg-white text-muted'}`}>
+                                            {v}
+                                          </button>
+                                        ))}
+                                      </div>
+                                      <textarea
+                                        value={segText}
+                                        onChange={(e) => setSegText(e.target.value)}
+                                        rows={2}
+                                        placeholder="这段分析哪里准 / 哪里不准，应该怎么改"
+                                        className="mt-1.5 w-full rounded border border-line bg-white px-2 py-1.5 text-[12px] leading-5 outline-none focus:border-brand"
+                                      />
+                                      <div className="mt-1 flex items-center gap-2">
+                                        <button
+                                          type="button"
+                                          className="btn-primary"
+                                          disabled={segBusy || !segText.trim()}
+                                          onClick={async () => {
+                                            setSegBusy(true);
+                                            try {
+                                              const item = await addFeedback({
+                                                targetType: 'report',
+                                                targetId: String(active.id),
+                                                cardId: null,
+                                                blockLabel: key.split('::').slice(1).join('::'),
+                                                verdict: segVerdict,
+                                                comment: segText.trim(),
+                                              }) as FeedbackItem;
+                                              setReportFeedback((prev) => ({ ...prev, [active.id]: [item, ...(prev[active.id] ?? [])] }));
+                                              setAnnotatingSeg(null);
+                                              setSegText('');
+                                            } catch (e) {
+                                              setError(e instanceof Error ? e.message : '保存失败');
+                                            } finally { setSegBusy(false); }
+                                          }}
+                                        >{segBusy ? '保存中…' : '保存标注'}</button>
+                                        <span className="text-[10.5px] text-muted">标注会记录下来，用于后续复核这段拆解是否准确</span>
+                                      </div>
+                                    </div>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </section>
+                      )}
+
+                      {commercial && (
+                        <Block title="商单判定依据" items={[commercial.reason, ...commercial.evidence].filter(Boolean)} />
+                      )}
+                      {transfer && (
+                        <>
+                          <Block title="可迁移性：为什么" items={transfer.reasons} />
+                          <Block title="复用前需要什么" items={transfer.requirements} />
+                          {transfer.calibrationNote && (
+                            <Block title="校准依据（相对排序）" text={transfer.calibrationNote} />
+                          )}
+                        </>
+                      )}
+
+                      <Block title="开头钩子" items={body?.hooks} />
+                      <Block title="反转点" items={body?.reversals} />
+                      <Block title="收尾与引导" text={body?.cta} />
+                      <Block title="可复用套路" items={body?.reusablePatterns} />
+                      <Block title="换选题怎么用" items={body?.adaptationSuggestions} />
+                      <Block title="待复核" tone="amber" items={body?.risks} />
+                    </div>
+                  )}
+
+                  {drawerTab === 'timeline' && (
+                    <div className="space-y-2">
+                      {!timeline && <p className="text-[12.5px] text-muted">这份报告没有时间轴数据（生成时还没做这个能力，可重新分析生成）。</p>}
+                      {timeline && (
+                        <>
+                          <p className="text-[11.5px] text-muted">
+                            时长 {timeline.durationSec}s · 转写 {timeline.signals.transcript} 条 · 切点 {timeline.signals.cuts} 个 ·
+                            OCR {timeline.signals.ocr} 条 · 能量 {timeline.signals.energy} 点
+                            {timeline.signals.degraded.length > 0 && ` · 降级：${timeline.signals.degraded.join('、')}`}
+                          </p>
+                          <div className="overflow-x-auto">
+                            <table className="w-full min-w-[520px] border-collapse text-[11.5px]">
+                              <thead>
+                                <tr className="border-b border-line text-left text-muted">
+                                  <th className="py-1 pr-2 font-medium">段</th>
+                                  <th className="py-1 pr-2 font-medium">时间</th>
+                                  <th className="py-1 pr-2 font-medium">切点</th>
+                                  <th className="py-1 pr-2 font-medium">能量</th>
+                                  <th className="py-1 font-medium">屏上文字</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {timeline.rows.map((r, i) => (
+                                  <tr key={i} className="border-b border-line/50 align-top last:border-0">
+                                    <td className="py-1.5 pr-2"><Badge tone="blue">{r.label}</Badge></td>
+                                    <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums text-muted">{r.start}–{r.end}s</td>
+                                    <td className="py-1.5 pr-2 tabular-nums">{r.cuts}</td>
+                                    <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums text-muted">
+                                      {r.energyAvg == null ? '—' : `${r.energyAvg.toFixed(3)}`}
+                                      {r.energyPeak != null && <span className="text-[10.5px]"> /峰 {r.energyPeak.toFixed(3)}</span>}
+                                    </td>
+                                    <td className="py-1.5 text-ink/75">{r.ocr.length ? r.ocr.join(' / ') : '—'}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {drawerTab === 'raw' && (
+                    <div className="space-y-3">
+                      <p className="text-[11.5px] text-muted">缓存状态：{CACHE_LABEL[active.cacheState || 'none'] || active.cacheState || '—'}</p>
+                      {active.cacheState === 'cached' && (
+                        <img src={artifactUrl(active.id, 'cover')} alt="封面" className="w-full rounded border border-line" />
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        {(active.artifacts ?? []).includes('first10s') && (
+                          <a href={artifactUrl(active.id, 'first10s')} target="_blank" rel="noreferrer" className="btn-secondary">前10秒片段</a>
+                        )}
+                        {active.cacheState === 'cached' && (
+                          <a href={previewUrl(active.id)} target="_blank" rel="noreferrer" className="btn-secondary">原视频</a>
+                        )}
+                        <a href={active.url} target="_blank" rel="noreferrer" className="btn-secondary">抖音页面</a>
+                      </div>
+                      <p className="text-[11.5px] text-muted">
+                        {active.platform} · {active.platformId} · 抓取于 {shortTime(active.detailFetchedAt)}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

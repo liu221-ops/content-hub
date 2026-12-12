@@ -41,7 +41,11 @@ export async function extractAudio(itemId: number): Promise<string> {
   const ffmpeg = resolveFfmpeg();
   if (!ffmpeg.path) throw new Error('ffmpeg_not_found');
 
-  const dir = path.join(paths.artifacts, item.platform, item.platform_id);
+  // 音频写到独立的临时目录，不落在 artifacts/<platform>/<id>/ 里。
+  // 原因：那个目录可能因为历史文件、ACL 或占用导致 ffmpeg 写不进去（实测报
+  // "Error opening output file ... Permission denied"），而缓存/日志目录是正常的。
+  // 音频只是 ASR 的中间产物，放在临时目录更合适，测完即弃。
+  const dir = path.join(paths.root, 'cache', 'tmp', String(itemId));
   fs.mkdirSync(dir, { recursive: true });
   const audioPath = path.join(dir, 'audio.wav');
 

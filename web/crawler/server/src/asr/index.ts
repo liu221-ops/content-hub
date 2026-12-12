@@ -136,17 +136,19 @@ async function transcribeWithCloud(audio: string): Promise<Transcript> {
   const payload = (await response.json()) as {
     text?: string;
     language?: string;
-    segments?: { start?: number; end?: number; text?: string }[];
+    segments?: { start?: number; end?: number; text?: string; speaker?: string }[];
   };
   const segments: TranscriptSegment[] = (payload.segments ?? []).map((segment) => ({
     start: segment.start ?? 0,
     end: segment.end ?? 0,
     text: (segment.text ?? '').trim(),
+    speaker: segment.speaker ?? null,
+    timing: 'exact' as const,
   }));
 
   // 有些云 ASR（如 SenseVoice）只返回纯文本，没有分段时间戳。
   // 若直接塞成一个 start=0/end=0 的段，下游按时间码分段会塌成一块（实测只剩「演示」0:00-0:00）。
-  // 兜底：按标点切句 + 按字数占比分配时间（时间码为估算值）。
+  // 兜底：按标点切句 + 按字数占比分配时间（时间码为估算值，timing 标记出来）。
   const allZero = segments.length > 0 && segments.every((s) => s.start === 0 && s.end === 0);
   if ((segments.length === 0 || allZero) && payload.text) {
     const durationSec = await probeDuration(audio);
@@ -177,6 +179,7 @@ export function splitTextIntoSegments(text: string, durationSec: number | null):
       start: Math.round(cursor * 100) / 100,
       end: Math.round((cursor + span) * 100) / 100,
       text: part,
+      timing: 'estimated' as const,
     };
     cursor += span;
     return segment;

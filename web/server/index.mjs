@@ -25,6 +25,18 @@ const statsDbOk = () => stats.dbAvailable();
 // 数据目录解析（支持搬到别的盘）
 const { tokenPath: resolveTokenPath, dataRoot } = await import('./datadir.mjs');
 
+// 方法卡：从拆解报告归纳出的可复用方法
+const methodCards = await import('./method-cards.mjs');
+
+// 按方法生成脚本
+const generator = await import('./generate.mjs');
+
+// 反馈标注
+const feedback = await import('./feedback.mjs');
+
+// 生成结果存档
+const generations = await import('./generations.mjs');
+
 // crawler 服务（Fastify）的访问令牌：由它自己写在数据目录里。
 // 只在服务端读，不下发浏览器。数据目录支持搬到别的盘（见 datadir.mjs）。
 function readHubToken() {
@@ -786,6 +798,26 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      // 方法库：从拆解报告归纳
+      if (pathname === '/api/method-cards' || pathname === '/api/method-cards/build') {
+        try {
+          if (pathname === '/api/method-cards/build') {
+            if (!statsDbOk()) { sendJson(res, 503, { error: 'hub_db_missing' }); return; }
+            sendJson(res, 200, methodCards.buildMethodCards());
+            return;
+          }
+          const stored = methodCards.readMethodCards();
+          if (!stored) {
+            sendJson(res, 200, { generatedAt: null, sourceReports: 0, cardCount: 0, cards: [] });
+            return;
+          }
+          sendJson(res, 200, stored);
+        } catch (err) {
+          sendJson(res, 500, { error: 'method_cards_failed', message: String(err && err.message || err) });
+        }
+        return;
+      }
+
       // 采集/拆解数据转发：crawler 是独立服务（Fastify，默认 4780），
       // 前端统一走我们自己的 /api/hub/*，token 只在本机服务里读一次，
       // 不落到浏览器，也不影响 crawler 原有的鉴权。
@@ -826,6 +858,87 @@ const server = http.createServer(async (req, res) => {
           res.end(buf);
         } catch (err) {
           sendJson(res, 502, { error: 'hub_unreachable', message: String(err && err.message || err) });
+        }
+        return;
+      }
+
+      // 反馈标注
+      if (pathname === '/api/feedback' || pathname.startsWith('/api/feedback/')) {
+        try {
+          if (req.method === 'GET') {
+            const filter = {
+              cardId: url.searchParams.get('cardId') || undefined,
+              targetId: url.searchParams.get('targetId') || undefined,
+              targetType: url.searchParams.get('targetType') || undefined,
+            };
+            sendJson(res, 200, { items: feedback.listFeedback(filter) });
+            return;
+          }
+          if (req.method === 'POST') {
+            let payload;
+            try { payload = JSON.parse(await readBody(req)); }
+            catch { sendJson(res, 400, { error: '请求体不是合法 JSON' }); return; }
+            try {
+              sendJson(res, 200, feedback.addFeedback(payload ?? {}));
+            } catch (e) {
+              sendJson(res, 400, { error: String(e && e.message || e) });
+            }
+            return;
+          }
+          const del = pathname.match(/^\/api\/feedback\/(.+)$/);
+          if (req.method === 'DELETE' && del) {
+            const ok = feedback.deleteFeedback(decodeURIComponent(del[1]));
+            sendJson(res, ok ? 200 : 404, { ok });
+            return;
+          }
+          sendJson(res, 405, { error: 'method_not_allowed' });
+        } catch (err) {
+          sendJson(res, 500, { error: 'feedback_failed', message: String(err && err.message || err) });
+        }
+        return;
+      }
+
+      // 历史生成记录
+      if (pathname === '/api/generations' || pathname.startsWith('/api/generations/')) {
+        try {
+          if (req.method === 'GET') {
+            const id = pathname.replace('/api/generations/', '');
+            if (pathname !== '/api/generations' && id) {
+              const one = generations.getGeneration(decodeURIComponent(id));
+              if (!one) { sendJson(res, 404, { error: 'generation_not_found' }); return; }
+              sendJson(res, 200, one);
+              return;
+            }
+            sendJson(res, 200, { items: generations.listGenerations() });
+            return;
+          }
+          if (req.method === 'DELETE' && pathname !== '/api/generations') {
+            const ok = generations.deleteGeneration(decodeURIComponent(pathname.replace('/api/generations/', '')));
+            sendJson(res, ok ? 200 : 404, { ok });
+            return;
+          }
+          sendJson(res, 405, { error: 'method_not_allowed' });
+        } catch (err) {
+          sendJson(res, 500, { error: 'generations_failed', message: String(err && err.message || err) });
+        }
+        return;
+      }
+
+      // 按方法生成脚本
+      if (pathname === '/api/generate') {
+        if (req.method !== 'POST') { sendJson(res, 405, { error: 'method_not_allowed' }); return; }
+        try {
+          let payload;
+          try { payload = JSON.parse(await readBody(req)); }
+          catch { sendJson(res, 400, { error: '请求体不是合法 JSON' }); return; }
+          const result = await generator.generateFromMethods(payload ?? {});
+          // 生成一次成本高，落库存档，便于回看与反馈标注
+          const saved = generations.saveGeneration(result);
+          sendJson(res, 200, { ...saved });
+        } catch (err) {
+          const message = String(err && err.message || err);
+          sendJson(res, message === 'no_llm_config' || message === 'method_library_empty' || message === 'topic_required' ? 400 : 500,
+            { error: message });
         }
         return;
       }

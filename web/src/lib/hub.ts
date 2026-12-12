@@ -23,6 +23,7 @@ type ReqOptions = {
   method?: string;
   body?: string;
   headers?: Record<string, string>;
+  signal?: AbortSignal;
 };
 
 async function req<T = unknown>(path: string, options: ReqOptions = {}): Promise<T> {
@@ -129,8 +130,13 @@ export const saveMonitoringPolicy = (policy: {
  * 这几个是我们自己后端算的（读 crawler 的 SQLite），不在 /api/hub 前缀下，
  * 所以用独立的请求函数。
  */
-async function reqLocal<T = unknown>(path: string): Promise<T> {
-  const res = await fetch(path);
+async function reqLocal<T = unknown>(path: string, options: ReqOptions = {}): Promise<T> {
+  const res = await fetch(path, {
+    method: options.method ?? 'GET',
+    headers: options.headers,
+    body: options.body,
+    signal: options.signal,
+  });
   const text = await res.text();
   let data: unknown = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* ignore */ }
@@ -145,6 +151,75 @@ export const getPatternBank = (accountId?: number) =>
   reqLocal('/api/stats/patterns' + (accountId ? `?accountId=${accountId}` : ''));
 export const getItemScore = (itemId: number) => reqLocal(`/api/stats/score/${itemId}`);
 export const getAccountProfile = (accountId: number) => reqLocal(`/api/stats/profile/${accountId}`);
+
+/* ---------- 方法库 ---------- */
+export const getMethodCards = () => reqLocal('/api/method-cards');
+export const buildMethodCards = () => reqLocal('/api/method-cards/build');
+
+/* ---------- 按方法生成 ---------- */
+export const generateScript = (input: {
+  topic: string; audience?: string; style?: string; lengthWords?: number; candidates?: number;
+}) => reqLocal('/api/generate', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(input),
+});
+
+/* ---------- 历史生成记录 ---------- */
+export type GenerationSummary = {
+  id: string;
+  savedAt: string;
+  topic: string | null;
+  audience: string | null;
+  lengthWords: number | null;
+  candidateCount: number;
+  model: string | null;
+  candidates: {
+    cardTitle: string;
+    verdict: string | null;
+    issueCount: number;
+    totalChars: number | null;
+    error: string | null;
+  }[];
+};
+
+export const listGenerations = () => reqLocal('/api/generations');
+export const getGeneration = (id: string) => reqLocal(`/api/generations/${encodeURIComponent(id)}`);
+export const deleteGeneration = (id: string) => reqLocal(`/api/generations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+/* ---------- 反馈标注 ---------- */export type FeedbackItem = {
+  id: string;
+  targetType: 'script' | 'report';
+  targetId: string | null;
+  cardId: string | null;
+  blockLabel: string | null;
+  verdict: '好' | '不好' | '待改';
+  comment: string;
+  createdAt: string;
+};
+
+export const listFeedback = (filter: { cardId?: string; targetId?: string } = {}) => {
+  const q = new URLSearchParams();
+  if (filter.cardId) q.set('cardId', filter.cardId);
+  if (filter.targetId) q.set('targetId', filter.targetId);
+  const s = q.toString();
+  return reqLocal(`/api/feedback${s ? `?${s}` : ''}`);
+};
+
+export const addFeedback = (input: {
+  targetType?: 'script' | 'report';
+  targetId?: string | null;
+  cardId?: string | null;
+  blockLabel?: string | null;
+  verdict: '好' | '不好' | '待改';
+  comment: string;
+}) => reqLocal('/api/feedback', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(input),
+});
+
+export const deleteFeedback = (id: string) => reqLocal(`/api/feedback/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 
 /* ---------- 媒体地址（给 <img>/<video> 用，不是 JSON） ---------- */

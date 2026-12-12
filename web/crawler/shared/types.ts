@@ -144,6 +144,10 @@ export interface TranscriptSegment {
   start: number;
   end: number;
   text: string;
+  /** 说话人标识（只有在 ASR 开了说话人分离时才有，如 XingChenASR-Diarize） */
+  speaker?: string | null;
+  /** 这条时间码是真实的还是估算的（云 ASR 不返回分段时只能估算） */
+  timing?: 'exact' | 'estimated';
 }
 
 export type AsrProviderId = 'whisper-cpp' | 'python' | 'cloud';
@@ -160,6 +164,68 @@ export interface AnalysisSegment {
   start: number;
   end: number;
   note: string;
+  /** 本段口播字数（由字幕逐条落位后统计，不估算） */
+  chars?: number;
+  /** 本段字数占全片口播字数的比例，0–1 */
+  ratio?: number;
+  /** 本段对应的原始字幕文本，用于回查原话 */
+  quote?: string;
+}
+
+/** 商单判定：无 / 疑似 / 待确认。结论必须带证据 */
+export interface CommercialVerdict {
+  verdict: '无' | '疑似' | '待确认';
+  /** 0–1，模型自评置信度 */
+  confidence: number;
+  /** 判断依据，必须引用材料里的具体内容 */
+  evidence: string[];
+  reason: string;
+}
+
+/** 可迁移性：这条视频的结构/手法能否被别的选题复用 */
+export interface Transferability {
+  /** 0–100 */
+  score: number;
+  level: '低' | '中' | '高';
+  reasons: string[];
+  /** 复用前需要具备的条件（素材、场景、资源） */
+  requirements: string[];
+}
+
+/** 时间轴对齐表的一行：一个结构段 + 落在它区间内的各类信号 */
+export interface TimelineRow {
+  start: number;
+  end: number;
+  label: string;
+  note: string;
+  text: string;
+  cuts: number;
+  ocr: string[];
+  energyAvg: number | null;
+  energyPeak: number | null;
+}
+
+export interface Timeline {
+  durationSec: number;
+  signals: {
+    transcript: number;
+    cuts: number;
+    ocr: number;
+    energy: number;
+    degraded: string[];
+  };
+  rows: TimelineRow[];
+}
+
+/** 口播统计：时间码是真是估算，以及不同说话人各说了多少字 */
+export interface SpeechStats {
+  timing: 'exact' | 'estimated' | 'mixed';
+  exactSegments: number;
+  estimatedSegments: number;
+  /** 按说话人聚合；没有做说话人分离时只有一个条目 */
+  speakers: { id: string; chars: number; share: number; segments: number }[];
+  /** 是否做了说话人分离 */
+  hasSpeakerSplit: boolean;
 }
 
 export interface AnalysisReportContent {
@@ -171,6 +237,14 @@ export interface AnalysisReportContent {
   reusablePatterns: string[];
   adaptationSuggestions: string[];
   risks: string[];
+  /** 商单判定；缺失表示本次没产出 */
+  commercial?: CommercialVerdict | null;
+  /** 可迁移性；缺失表示本次没产出 */
+  transferability?: Transferability | null;
+  /** 时间轴对齐表 */
+  timeline?: Timeline | null;
+  /** 口播统计（时间码精度、说话人字数分布） */
+  speech?: SpeechStats | null;
 }
 
 export interface FeatureDegradation {
