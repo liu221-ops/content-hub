@@ -50,3 +50,7 @@ Thumbs.db
 # 临时编译产物
 _compiled/
 _tsout/
+
+# 临时打包与测试数据
+_bundle/
+_testdata/
