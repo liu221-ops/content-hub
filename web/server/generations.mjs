@@ -68,6 +68,16 @@ export function getGeneration(id) {
   return readAll().find((g) => g.id === id) ?? null;
 }
 
+/** 把一次重复生成对比挂到记录上，便于回看 */
+export function attachComparison(id, comparison) {
+  const items = readAll();
+  const index = items.findIndex((g) => g.id === id);
+  if (index < 0) return null;
+  items[index].comparison = comparison;
+  writeAll(items);
+  return items[index];
+}
+
 export function deleteGeneration(id) {
   const items = readAll();
   const next = items.filter((g) => g.id !== id);

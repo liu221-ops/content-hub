@@ -187,6 +187,13 @@ export const listGenerations = () => reqLocal('/api/generations');
 export const getGeneration = (id: string) => reqLocal(`/api/generations/${encodeURIComponent(id)}`);
 export const deleteGeneration = (id: string) => reqLocal(`/api/generations/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
+/** 同条件重复生成对比 */
+export const repeatGeneration = (generationId: string, times = 2) => reqLocal('/api/generate/repeat', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ generationId, times }),
+});
+
 /* ---------- 反馈标注 ---------- */export type FeedbackItem = {
   id: string;
   targetType: 'script' | 'report';

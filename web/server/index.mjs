@@ -932,6 +932,27 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      // 同条件重复生成对比
+      if (pathname === '/api/generate/repeat') {
+        if (req.method !== 'POST') { sendJson(res, 405, { error: 'method_not_allowed' }); return; }
+        try {
+          let payload = {};
+          try { payload = JSON.parse(await readBody(req)); } catch { sendJson(res, 400, { error: '请求体不是合法 JSON' }); return; }
+          const gen = generations.getGeneration(String(payload?.generationId ?? ''));
+          if (!gen) { sendJson(res, 404, { error: 'generation_not_found' }); return; }
+          const times = Math.max(1, Math.min(3, Number(payload?.times) || 2));
+          const result = await generator.repeatGeneration(gen, times);
+          // 存回这次的生成记录，便于回看
+          generations.attachComparison(gen.id, result);
+          sendJson(res, 200, { ...result, generationId: gen.id });
+        } catch (err) {
+          const message = String(err && err.message || err);
+          const code = ['no_llm_config', 'method_library_empty', 'no_candidate_to_repeat', 'card_not_found'].includes(message) ? 400 : 500;
+          sendJson(res, code, { error: message });
+        }
+        return;
+      }
+
       // 按方法生成脚本
       if (pathname === '/api/generate') {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method_not_allowed' }); return; }

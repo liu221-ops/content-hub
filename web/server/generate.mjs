@@ -236,6 +236,103 @@ async function reviewScript(cfg, setting, card, script) {
   };
 }
 
+/* ---------- 同条件重复生成对比 ---------- */
+// 讨论稿的「持续校准」：固定同一份内容设定、结构、篇幅要求和板块写法，重复生成，
+// 用相同标准检查。措辞变化而任务完成的可以保留；反复出现的问题才值得改方法卡。
+async function clusterIssues(cfg, issues, maxRun) {
+  if (!issues.length) return [];
+  const lines = issues.map((x, i) => `${i + 1}. [第${x.run}轮][${x.dimension}] ${x.problem}`).join('\n');
+  const system = `下面是把同一份脚本要求重复生成几次后，审稿每轮给出的问题清单。
+请挑出「反复出现」的问题：不同轮次里说的是同一件事（即使措辞不同）算一个。
+只列出现在 2 个及以上轮次的；只出现在一轮里的不算反复。
+
+注意区分两件事：
+  count = 出现在几个不同轮次（不是问题条数）
+  runs  = 具体是哪几轮，用给出的「第N轮」里的 N
+轮次范围是 0 到 ${maxRun}，不要编造不存在的轮次编号。
+
+只输出 JSON：
+{"groups":[{"dimension":"结构/篇幅等","problem":"归并后的一句话","count":2,"runs":[0,2]}]}`;
+  const user = `问题清单：\n${lines}`;
+  const parsed = extractJson(await chat(cfg, system, user));
+  const groups = Array.isArray(parsed?.groups) ? parsed.groups : [];
+  return groups
+    .map((g) => {
+      const runs = Array.isArray(g.runs)
+        ? [...new Set(g.runs.map(Number).filter((n) => Number.isFinite(n) && n >= 0 && n <= maxRun))].sort((a, b) => a - b)
+        : [];
+      return {
+        dimension: String(g.dimension ?? '').trim(),
+        problem: String(g.problem ?? '').trim(),
+        // 轮次数以真实出现的轮次为准，模型给的 count 只作参考
+        count: runs.length || Number(g.count) || 0,
+        runs,
+      };
+    })
+    .filter((g) => g.problem && g.count >= 2)
+    .sort((a, b) => b.count - a.count);
+}
+
+export async function repeatGeneration(gen, times = 2) {
+  const cfg = loadLlm();
+  if (!cfg) throw new Error('no_llm_config');
+
+  const stored = readMethodCards();
+  if (!stored?.cards?.length) throw new Error('method_library_empty');
+
+  const target = (gen.candidates ?? []).find((c) => c.cardId && c.script);
+  if (!target) throw new Error('no_candidate_to_repeat');
+  const card = stored.cards.find((c) => c.id === target.cardId);
+  if (!card) throw new Error('card_not_found');
+
+  const setting = gen.setting ?? {};
+  const input = {
+    topic: gen.input?.topic ?? '',
+    lengthWords: gen.input?.lengthWords ?? 600,
+  };
+
+  const runs = [];
+  const allIssues = [];
+
+  // 第 0 轮：原稿已有的核查结论，作为基线
+  for (const issue of target.review?.issues ?? []) {
+    allIssues.push({ ...issue, run: 0 });
+  }
+  runs.push({
+    run: 0,
+    totalChars: target.script.totalChars,
+    blocks: target.script.blocks.length,
+    verdict: target.review?.verdict ?? null,
+    issueCount: target.review?.issues?.length ?? 0,
+  });
+
+  for (let i = 1; i <= times; i++) {
+    const script = await writeScript(cfg, setting, card, input);
+    const review = await reviewScript(cfg, setting, card, script);
+    runs.push({
+      run: i,
+      totalChars: script.totalChars,
+      blocks: script.blocks.length,
+      verdict: review.verdict,
+      issueCount: review.issues.length,
+    });
+    for (const issue of review.issues) allIssues.push({ ...issue, run: i });
+  }
+
+  const recurring = await clusterIssues(cfg, allIssues, times);
+
+  return {
+    cardId: card.id,
+    cardTitle: card.title,
+    times: times + 0,
+    runs,
+    totalIssues: allIssues.length,
+    recurring,
+    issues: allIssues,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
 /* ---------- 主流程 ---------- */
 export async function generateFromMethods(input) {
   const cfg = loadLlm();
