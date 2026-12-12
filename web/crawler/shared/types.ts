@@ -241,6 +241,12 @@ export interface AnalysisReportContent {
   commercial?: CommercialVerdict | null;
   /** 可迁移性；缺失表示本次没产出 */
   transferability?: Transferability | null;
+  /**
+   * 结构分段（含每段字数、占比、原话）。
+   * 之前只在内存里算出来喂给时间轴，没往报告里写，导致界面的
+   * 「结构分段与篇幅」一直是空的——这里补上，报告才是完整拆解单。
+   */
+  segments?: AnalysisSegment[] | null;
   /** 时间轴对齐表 */
   timeline?: Timeline | null;
   /** 口播统计（时间码精度、说话人字数分布） */

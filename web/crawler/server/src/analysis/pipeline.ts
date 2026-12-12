@@ -188,6 +188,8 @@ export async function analyzeItem(itemId: number, onProgress?: ProgressReporter)
   // 时间轴对齐表：把转写/切点/OCR/能量按结构段归位
   const timeline = buildTimeline(segments, transcript.segments, local.features, local.degraded);
   content.timeline = timeline;
+  // 结构分段本身也要进报告：界面的「结构分段与篇幅」读的是这个字段
+  content.segments = segments;
   // 口播统计：时间码是真是估算、各说话人字数
   content.speech = buildSpeechStats(transcript.segments);
   // 商单：用词法信号收敛模型结论（模型单靠"只讲一个品牌"会过度判疑似）
