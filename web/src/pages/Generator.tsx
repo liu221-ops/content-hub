@@ -37,8 +37,8 @@ type Result = {
   candidates: Candidate[];
 };
 
-export function Generator() {
-  const [topic, setTopic] = useState('');
+export function Generator({ initialTopic }: { initialTopic?: string } = {}) {
+  const [topic, setTopic] = useState(initialTopic ?? '');
   const [audience, setAudience] = useState('');
   const [lengthWords, setLengthWords] = useState('600');
   const [want, setWant] = useState<'2' | '3'>('2');
@@ -154,6 +154,8 @@ export function Generator() {
       setAnnotateBusy(false);
     }
   };
+
+  useEffect(() => { if (initialTopic) setTopic(initialTopic); }, [initialTopic]);
 
   const run = async () => {
     if (!topic.trim()) { setError('先写一个话题'); return; }

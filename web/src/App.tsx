@@ -35,6 +35,7 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [backend, setBackend] = useState<'file' | 'local'>('local');
   const [page, setPage] = useState<Page>('today');
+  const [pendingTopic, setPendingTopic] = useState<string | undefined>(undefined);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('account');
   const [worksTab, setWorksTab] = useState<WorksTab>('cards');
   const [worksFocus] = useState<{ workId: string; query: string; category: string } | null>(null);
@@ -283,6 +284,7 @@ export default function App() {
             onGoScripts={() => setPage('drafts')}
             onGoCollection={() => setPage('collection')}
             onOpenItem={() => setPage('analysis')}
+            onGenerateTopic={(topic) => { setPendingTopic(topic); setPage('generate'); }}
           />
         )}
         {page === 'works' && (
@@ -307,7 +309,7 @@ export default function App() {
         {page === 'calendar' && <Calendar projects={state.projects} templates={state.templates} weekPlans={state.weekPlans ?? {}} onOpen={openProject} onChange={updateProject} onWeekPlanChange={(weekKey, value) => setState((previous) => ({ ...previous, weekPlans: { ...(previous.weekPlans ?? {}), [weekKey]: value } }))} />}
         {page === 'analysis' && <Analysis onCreateTemplate={saveTemplate} />}
         {page === 'methods' && <MethodLibrary />}
-        {page === 'generate' && <Generator />}
+        {page === 'generate' && <Generator initialTopic={pendingTopic} />}
         {page === 'collection' && <Collection />}
         {page === 'settings' && <Settings tab={settingsTab} onTabChange={setSettingsTab} account={state.account} profile={state.profile} templates={state.templates} projects={state.projects} themeMode={themeMode} accent={accent} onAccountChange={(account) => setState((previous) => ({ ...previous, account }))} onThemeModeChange={setThemeMode} onAccentChange={setAccent} onChange={(value) => setState((previous) => ({ ...previous, profile: value }))} onTemplateSave={saveTemplate} />}
         {page === 'studio' && (

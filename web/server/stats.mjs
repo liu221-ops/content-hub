@@ -262,9 +262,12 @@ export function hotWords(limit = 24) {
       for (const row of rep.timeline?.rows ?? []) {
         for (const token of row.ocr ?? []) {
           const s = String(token).trim();
-          if (s.length < 2 || s.length > 8) continue;
-          if (/^[a-zA-Z]{1,3}$/.test(s)) continue;
-          if (/^[0-9.,%]+$/.test(s)) continue;
+          // 只保留「纯中文、2–6 字」的词：
+          // 屏上文字里混着界面按钮、账号水印、英文碎片（first-cc、Q搜索、回赛文乔伊），
+          // 这些不是内容热词，留着只会让人以为系统在瞎标。
+          if (!/^[\u4e00-\u9fa5]{2,6}$/.test(s)) continue;
+          if (/^(回|关注|点赞|收藏|分享|评论|转发)/.test(s)) continue;
+          if (/(乔伊|小一|秋芝|老麦)/.test(s)) continue;
           freq.set(s, (freq.get(s) ?? 0) + 1);
         }
       }

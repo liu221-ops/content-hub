@@ -29,9 +29,11 @@ type Props = {
   onGoScripts: () => void;
   onGoCollection: () => void;
   onOpenItem: (id: number) => void;
+  onGenerateTopic?: (topic: string) => void;
 };
 
-export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onGoCollection, onOpenItem }: Props) {
+export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onGoCollection, onOpenItem, onGenerateTopic }: Props) {
+  const [poolTab, setPoolTab] = useState<'all' | 'analyzed' | 'pending'>('all');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [cardCount, setCardCount] = useState<number | null>(null);
   const [gens, setGens] = useState<GenerationSummary[]>([]);
@@ -48,7 +50,7 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
         getMethodCards(),
         listGenerations(),
         listItems({ analyzed: 1, limit: 5, sort: 'published' }),
-        listItems({ limit: 8, sort: 'heat' }),
+        listItems({ limit: 24, sort: 'heat' }),
         getHotWords(24),
       ]);
       if (cancelled) return;
@@ -56,12 +58,21 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
       if (cards.status === 'fulfilled') setCardCount((cards.value as { cardCount?: number })?.cardCount ?? null);
       if (g.status === 'fulfilled') setGens(((g.value as { items?: GenerationSummary[] })?.items ?? []).slice(0, 4));
       if (items.status === 'fulfilled') setRecent(((items.value as { items?: RecentItem[] })?.items ?? []).slice(0, 5));
-      if (poolRes.status === 'fulfilled') setPool(((poolRes.value as { items?: RecentItem[] })?.items ?? []).slice(0, 8));
+      if (poolRes.status === 'fulfilled') setPool((poolRes.value as { items?: RecentItem[] })?.items ?? []);
       if (hw.status === 'fulfilled') setHot(hw.value as { words: { word: string; count: number }[]; source: string });
       if (o.status === 'rejected') setError('统计读取失败，检查采集服务是否在运行');
     })();
     return () => { cancelled = true; };
   }, []);
+
+  const poolShown = pool
+    .filter((it) => {
+      const analyzed = it.analysisState === 'done' || it.analysisState === 'partial';
+      if (poolTab === 'analyzed') return analyzed;
+      if (poolTab === 'pending') return !analyzed;
+      return true;
+    })
+    .slice(0, 8);
 
   const stats: { label: string; value: string | number; hint?: string }[] = [
     { label: '账号', value: overview?.accounts ?? '—' },
@@ -187,15 +198,31 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
       </section>
 
       <section className="space-y-2">
-        <div className="flex items-baseline justify-between">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-[12.5px] font-medium text-white/80">
             视频池 <span className="ml-1 text-[11px] font-normal text-white/40">已采集 {overview?.items ?? '—'} 条 · 按热度排</span>
           </h2>
-          <button type="button" className="text-[11.5px] text-white/45 hover:text-white" onClick={onGoCollection}>抓取管理</button>
+          <div className="flex items-center gap-1.5">
+            {([
+              ['all', '全部'],
+              ['analyzed', '已拆解'],
+              ['pending', '待拆解'],
+            ] as const).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setPoolTab(k)}
+                className={`rounded border px-1.5 py-0.5 text-[11px] ${poolTab === k ? 'border-white/40 bg-white/15 text-white' : 'border-white/10 text-white/45 hover:text-white/80'}`}
+              >
+                {label}
+              </button>
+            ))}
+            <button type="button" className="ml-1 text-[11.5px] text-white/45 hover:text-white" onClick={onGoCollection}>抓取管理</button>
+          </div>
         </div>
         {!pool.length && <p className="text-[12px] text-white/40">还没有采集到作品，去「抓取管理」加一个账号。</p>}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-          {pool.map((it) => (
+          {poolShown.map((it) => (
             <button
               key={it.id}
               type="button"
@@ -259,14 +286,16 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
           {!hot?.words?.length && <p className="mt-2 text-[12px] text-white/35">拆解几条视频后这里会有词。</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {(hot?.words ?? []).map((w) => (
-              <span
+              <button
                 key={w.word}
-                className="rounded border border-white/10 bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-white/70"
-                title={`出现 ${w.count} 次`}
+                type="button"
+                onClick={() => onGenerateTopic?.(w.word)}
+                className="rounded border border-white/10 bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-white/70 transition hover:border-white/30 hover:text-white"
+                title={`出现 ${w.count} 次 · 点一下带进生成页`}
               >
                 {w.word}
                 <span className="ml-1 text-white/30">{w.count}</span>
-              </span>
+              </button>
             ))}
           </div>
         </div>
