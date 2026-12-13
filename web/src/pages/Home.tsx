@@ -50,7 +50,7 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
         getMethodCards(),
         listGenerations(),
         listItems({ analyzed: 1, limit: 5, sort: 'published' }),
-        listItems({ limit: 24, sort: 'heat' }),
+        listItems({ limit: 50, sort: 'heat' }),
         getHotWords(24),
       ]);
       if (cancelled) return;
@@ -64,6 +64,12 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
     })();
     return () => { cancelled = true; };
   }, []);
+
+  // 爆款池：按点赞量绝对值排（用户口径：就看点赞量）
+  const likes = (it: RecentItem) => Number(it.metrics?.like ?? 0);
+  const viral = [...pool].sort((a, b) => likes(b) - likes(a)).slice(0, 12);
+  // 展示头轮播：取有封面的前 12 条，复制一份实现无缝
+  const heroItems = [...pool].slice(0, 12);
 
   const poolShown = pool
     .filter((it) => {
@@ -97,6 +103,32 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
       </header>
 
       {error && <p className="text-[12.5px] text-amber-400">{error}</p>}
+
+      <section className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
+        <div className="marquee-track py-2">
+          {[...heroItems, ...heroItems].map((it, i) => (
+            <button
+              key={it.id + '-' + i}
+              type="button"
+              onClick={() => onOpenItem(it.id)}
+              className="relative shrink-0 overflow-hidden rounded-lg border border-white/10"
+              style={{ width: 150, height: 200 }}
+              title={it.title}
+            >
+              <img
+                src={artifactUrl(it.id, 'cover')}
+                alt=""
+                loading="lazy"
+                className="h-full w-full object-cover"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = '0'; }}
+              />
+              <span className="absolute bottom-0 left-0 right-0 bg-black/55 px-1.5 py-1 text-left text-[10px] leading-3 text-white/85">
+                {likes(it) >= 10000 ? (likes(it) / 10000).toFixed(1) + ' 万赞' : likes(it) + ' 赞'}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {stats.map((s) => (
@@ -310,6 +342,67 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
           加账号、抓作品、下载视频都在「抓取管理」。已下载 {overview?.downloaded ?? '—'} 条，
           已拆解 {overview?.analyzed ?? '—'} 条。
         </p>
+      </section>
+
+      <section className="space-y-2">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-[12.5px] font-medium text-white/80">
+            爆款池 <span className="ml-1 text-[11px] font-normal text-white/40">按点赞量排 · 前 12</span>
+          </h2>
+          <button type="button" className="text-[11.5px] text-white/45 hover:text-white" onClick={onGoAnalysis}>去拆解</button>
+        </div>
+        {!viral.length && <p className="text-[12px] text-white/40">还没有采集到作品。</p>}
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {viral.map((it, i) => (
+            <button
+              key={it.id}
+              type="button"
+              onClick={() => onOpenItem(it.id)}
+              className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] p-2 text-left transition hover:border-white/25"
+            >
+              <span className={`w-6 shrink-0 text-center text-[13px] font-semibold tabular-nums ${i < 3 ? 'text-amber-400' : 'text-white/35'}`}>{i + 1}</span>
+              <img
+                src={artifactUrl(it.id, 'cover')}
+                alt=""
+                loading="lazy"
+                className="h-12 w-9 shrink-0 rounded object-cover"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = '0'; }}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 text-[11.5px] leading-4 text-white/80">{it.title}</span>
+                <span className="mt-0.5 block text-[10.5px] text-white/40">
+                  {likes(it) >= 10000 ? (likes(it) / 10000).toFixed(1) + ' 万赞' : likes(it) + ' 赞'}
+                  {it.accountName ? ' · ' + it.accountName : ''}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-[12.5px] font-medium text-white/80">
+            话题卡 <span className="ml-1 text-[11px] font-normal text-white/40">生成过的话题 · 点一下接着做</span>
+          </h2>
+          <button type="button" className="text-[11.5px] text-white/45 hover:text-white" onClick={onGoGenerate}>新话题</button>
+        </div>
+        {!gens.length && <p className="text-[12px] text-white/40">还没有生成过话题。</p>}
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {gens.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => onGenerateTopic?.(g.topic ?? '')}
+              className="rounded-lg border border-white/10 bg-white/[0.04] p-2.5 text-left transition hover:border-white/25"
+            >
+              <p className="line-clamp-2 text-[12px] leading-5 text-white/80">{g.topic || '(无话题)'}</p>
+              <p className="mt-1 text-[10.5px] text-white/35">
+                {g.candidateCount} 版 · {new Date(g.savedAt).toLocaleDateString()}
+              </p>
+            </button>
+          ))}
+        </div>
       </section>
     </div>
   );
