@@ -85,3 +85,33 @@ export function deleteGeneration(id) {
   writeAll(next);
   return true;
 }
+
+/** 保存编辑后的脚本：只允许改 blocks 的文字与画面，不能改结构 */
+export function updateCandidateScript(id, candidateIndex, blocks) {
+  const items = readAll();
+  const index = items.findIndex((g) => g.id === id);
+  if (index < 0) return null;
+  const gen = items[index];
+  const candidate = gen.candidates?.[candidateIndex];
+  if (!candidate?.script) return null;
+  let changed = 0;
+  const nextBlocks = candidate.script.blocks.map((b, i) => {
+    const patch = blocks.find((x) => x.index === i);
+    if (!patch) return b;
+    const text = typeof patch.text === 'string' ? patch.text : b.text;
+    const shot = typeof patch.shot === 'string' ? patch.shot : b.shot;
+    if (text === b.text && shot === b.shot) return b;
+    changed++;
+    const chars = text.replace(/\\s/g, '').length;
+    return { ...b, text, shot, chars };
+  });
+  const total = nextBlocks.reduce((a, b) => a + (b.chars ?? 0), 0) || 1;
+  candidate.script.blocks = nextBlocks.map((b) => ({ ...b, ratio: Math.round(((b.chars ?? 0) / total) * 1000) / 1000 }));
+  candidate.script.totalChars = total;
+  if (changed > 0) {
+    gen.editedAt = new Date().toISOString();
+    gen.editedCount = (gen.editedCount ?? 0) + changed;
+    writeAll(items);
+  }
+  return { changed, generation: gen };
+}

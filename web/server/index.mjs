@@ -909,6 +909,21 @@ const server = http.createServer(async (req, res) => {
       // 历史生成记录
       if (pathname === '/api/generations' || pathname.startsWith('/api/generations/')) {
         try {
+          // 保存编辑后的脚本：PATCH /api/generations/:id/candidates/:index
+          const patchMatch = pathname.match(/^\/api\/generations\/([^/]+)\/candidates\/(\d+)$/);
+          if (req.method === 'PATCH' && patchMatch) {
+            let payload;
+            try { payload = JSON.parse(await readBody(req)); }
+            catch { sendJson(res, 400, { error: '请求体不是合法 JSON' }); return; }
+            const result = generations.updateCandidateScript(
+              decodeURIComponent(patchMatch[1]),
+              Number(patchMatch[2]),
+              Array.isArray(payload?.blocks) ? payload.blocks : [],
+            );
+            if (!result) { sendJson(res, 404, { error: 'generation_or_candidate_not_found' }); return; }
+            sendJson(res, 200, result);
+            return;
+          }
           if (req.method === 'GET') {
             const id = pathname.replace('/api/generations/', '');
             if (pathname !== '/api/generations' && id) {

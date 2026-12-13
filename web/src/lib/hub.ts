@@ -197,6 +197,17 @@ export const repeatGeneration = (generationId: string, times = 2) => reqLocal('/
   body: JSON.stringify({ generationId, times }),
 });
 
+/** 保存编辑后的脚本块 */
+export const updateCandidateScript = (
+  generationId: string,
+  candidateIndex: number,
+  blocks: { index: number; text?: string; shot?: string }[],
+) => reqLocal(`/api/generations/${encodeURIComponent(generationId)}/candidates/${candidateIndex}`, {
+  method: 'PATCH',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ blocks }),
+});
+
 /* ---------- 反馈标注 ---------- */export type FeedbackItem = {
   id: string;
   targetType: 'script' | 'report';

@@ -1,22 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { hotWordSeeds, workShowcase } from './data/mock';
-import type { AppState, DecisionStatus, HotWord, ScriptProject, TopicCluster, WorkCard } from './data/entities';
-import { ideasFromIntent } from './lib/intent';
+import type { AppState, ScriptProject, WorkCard } from './data/entities';
 import type { ContentFormat } from './lib/intent';
-import { buildCandidate, candidateToTopic, ideaCandidate, sortCandidates } from './lib/score';
-import type { Candidate } from './lib/score';
 import { generateDraft } from './lib/generate';
 import { newId } from './lib/storage';
 import { defaultState, loadState, saveState } from './lib/store';
 import { applyTheme, readTheme, resolveTheme, saveTheme } from './lib/theme';
 import type { AccentKey, ThemeMode } from './lib/theme';
 import { Calendar } from './pages/Calendar';
-import { Drafts } from './pages/Drafts';
+import { ScriptLibrary } from './pages/ScriptLibrary';
+import { Home } from './pages/Home';
 import { Editor } from './pages/Editor';
 import { Settings } from './pages/Settings';
 import type { SettingsTab } from './pages/Settings';
 import { Studio } from './pages/Studio';
-import { Today } from './pages/Today';
 import { Works } from './pages/Works';
 import { Analysis } from './pages/Analysis';
 import { MethodLibrary } from './pages/MethodLibrary';
@@ -40,9 +37,9 @@ export default function App() {
   const [page, setPage] = useState<Page>('today');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('account');
   const [worksTab, setWorksTab] = useState<WorksTab>('cards');
-  const [worksFocus, setWorksFocus] = useState<{ workId: string; query: string; category: string } | null>(null);
+  const [worksFocus] = useState<{ workId: string; query: string; category: string } | null>(null);
   const [intent, setIntent] = useState('');
-  const [submittedIntent, setSubmittedIntent] = useState('');
+  const [, setSubmittedIntent] = useState('');
   const [contentFormat, setContentFormat] = useState<ContentFormat>('口播视频');
   const initialTheme = useMemo(() => readTheme(), []);
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialTheme.mode);
@@ -88,45 +85,21 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [state, ready]);
 
-  const context = useMemo(
-    () => ({ materials: state.materials, workCards: state.workCards, profile: state.profile }),
-    [state.materials, state.workCards, state.profile],
-  );
-  const decided = useMemo(() => new Set(state.decisions.map((decision) => decision.clusterId)), [state.decisions]);
 
-  const allCandidates = useMemo(
-    () => sortCandidates(state.clusters.map((cluster) => buildCandidate(cluster, context))),
-    [state.clusters, context],
-  );
-  const activeCandidates = allCandidates.filter((candidate) => !decided.has(candidate.clusterId));
-  const candidates = allCandidates.filter((candidate) => !candidate.blocked);
-  const blockedCandidates = activeCandidates.filter((candidate) => Boolean(candidate.blocked));
 
-  const ideaCandidates = useMemo(() => {
-    if (!submittedIntent) return [];
-    return ideasFromIntent(submittedIntent, contentFormat)
-      .map((idea) => ideaCandidate(idea, context))
-      .filter((candidate) => !decided.has(candidate.clusterId));
-  }, [submittedIntent, contentFormat, context, decided]);
+
+
 
   const activeProject = state.projects.find((project) => project.id === state.activeProjectId) ?? null;
   const activeTemplate = state.templates.find((item) => item.id === activeProject?.templateId) ?? null;
   const scheduledCount = state.projects.filter((project) => project.scheduledDate).length;
 
-  function recordDecision(candidate: Candidate, status: DecisionStatus, reason: string) {
-    const decision = {
-      id: newId(),
-      clusterId: candidate.clusterId,
-      title: candidate.title,
-      status,
-      reason,
-      at: new Date().toISOString(),
-    };
-    setState((previous) => ({
-      ...previous,
-      decisions: [decision, ...previous.decisions.filter((item) => item.clusterId !== candidate.clusterId)],
-    }));
-  }
+
+
+
+
+
+
 
   function createProject(topic: Topic, templateId: TemplateId, sourceWorkId?: string) {
     // 重复采用同一选题 + 模板时，直接打开原项目，避免生成重复草稿
@@ -152,11 +125,6 @@ export default function App() {
     };
     setState((previous) => ({ ...previous, projects: [project, ...previous.projects], activeProjectId: id }));
     setPage('editor');
-  }
-
-  function adopt(candidate: Candidate, templateId: TemplateId) {
-    recordDecision(candidate, 'shoot', '已采用');
-    createProject(candidateToTopic(candidate), templateId);
   }
 
   function adoptWork(work: WorkCard, templateId: TemplateId) {
@@ -188,11 +156,6 @@ export default function App() {
     }));
   }
 
-  function openWorkInLibrary(work: WorkCard) {
-    setWorksFocus({ workId: work.id, query: work.title, category: work.motif });
-    setWorksTab('cards');
-    setPage('works');
-  }
 
   function openProject(project: ScriptProject) {
     setState((previous) => ({ ...previous, activeProjectId: project.id }));
@@ -200,20 +163,6 @@ export default function App() {
   }
 
   // 热词没有已发布样本时，先建一个空话题，后续再把素材/作品关联进来
-  function createHotWordTopic(word: HotWord) {
-    const title = `#${word.word} · 等待已发布样本`;
-    setWorksTab('topics');
-    setPage('works');
-    if (state.clusters.some((cluster) => cluster.title === title)) return;
-    const cluster: TopicCluster = {
-      id: newId(),
-      title,
-      materialIds: [],
-      note: `由热词「${word.word}」创建（${word.sourceType} · ${word.platform} · 观察于 ${word.observedAt}）。暂无已发布样本，先建话题，后续关联作品：${word.basis}`,
-      createdAt: new Date().toISOString(),
-    };
-    setState((previous) => ({ ...previous, clusters: [cluster, ...previous.clusters] }));
-  }
 
   function submitIntent(value?: string) {
     const text = (value ?? intent).trim();
@@ -303,7 +252,7 @@ export default function App() {
               aria-label={backend === 'file' ? '数据已自动保存' : '数据暂存浏览器'}
               className={`hidden h-2 w-2 shrink-0 rounded-full xl:inline-block ${backend === 'file' ? 'bg-emerald-500' : 'bg-amber-500'}`}
             />
-            <button type="button" title="我的草稿" className={taskClass(page === 'drafts' || page === 'editor')} onClick={() => setPage('drafts')}>
+            <button type="button" title="脚本库" className={taskClass(page === 'drafts' || page === 'editor')} onClick={() => setPage('drafts')}>
               <span>▤</span><span className="hidden 2xl:inline">我的草稿</span><span className={`rounded-full px-1.5 text-[10px] ${headerDark ? 'bg-white/10 text-white/70' : 'bg-brand/10 text-brand'}`}>{state.projects.length}</span>
             </button>
             <button type="button" title="拍摄日历" className={taskClass(page === 'calendar')} onClick={() => setPage('calendar')}>
@@ -327,25 +276,13 @@ export default function App() {
 
       <main className={`min-h-[calc(100vh-58px)] px-4 pb-12 ${page === 'today' ? 'pt-0' : 'pt-6'} sm:px-6 xl:px-8 ${page === 'today' ? (darkMode ? 'bg-[#10141b] text-white' : 'bg-[#f7f8fa] text-ink') : 'bg-[#f7f8fa] text-ink'}`}>
         {page === 'today' && (
-          <Today
-            candidates={candidates}
-            blockedCandidates={blockedCandidates}
-            clusterCount={state.clusters.length}
-            ideaCandidates={ideaCandidates}
-            decisions={state.decisions}
-            works={state.workCards}
-            templates={state.templates}
-            submittedIntent={submittedIntent}
-            contentFormat={contentFormat}
-            onIntentChange={setIntent}
-            onAdopt={adopt}
-            onAdoptWork={adoptWork}
-            onOpenWork={openWorkInLibrary}
-            onDecision={recordDecision}
-            onRestore={(id) => setState((previous) => ({ ...previous, decisions: previous.decisions.filter((item) => item.id !== id) }))}
-            onGoTopics={() => { setWorksTab('topics'); setPage('works'); }}
-            onCreateHotWordTopic={createHotWordTopic}
-            light={!darkMode}
+          <Home
+            onGoAnalysis={() => setPage('analysis')}
+            onGoMethods={() => setPage('methods')}
+            onGoGenerate={() => setPage('generate')}
+            onGoScripts={() => setPage('drafts')}
+            onGoCollection={() => setPage('collection')}
+            onOpenItem={() => setPage('analysis')}
           />
         )}
         {page === 'works' && (
@@ -363,7 +300,7 @@ export default function App() {
             onAdopt={adoptWork}
           />
         )}
-        {page === 'drafts' && <Drafts projects={state.projects} templates={state.templates} onOpen={openProject} />}
+        {page === 'drafts' && <ScriptLibrary />}
         {page === 'editor' && activeProject && activeTemplate && (
           <Editor key={activeProject.id} project={activeProject} template={activeTemplate} profile={state.profile} onChange={updateProject} onBack={() => setPage('drafts')} />
         )}
