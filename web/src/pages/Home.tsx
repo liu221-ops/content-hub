@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  getStatsOverview, getMethodCards, listGenerations, listItems, getHotWords, artifactUrl,
-  type GenerationSummary,
+  getStatsOverview, getMethodCards, listGenerations, listItems, getHotWords, artifactUrl, suggestByAi,
+  type GenerationSummary, type AiSuggestion,
 } from '../lib/hub';
 
 /* 创作首页（真数据）
@@ -19,27 +19,36 @@ type RecentItem = {
   analysisState?: string;
   cacheState?: string;
   publishedAt?: string | null;
-  metrics?: { like?: number | null } | null;
+  relativeHeat?: number | null;
+  metrics?: { like?: number | null; comment?: number | null; collect?: number | null } | null;
 };
 
 type Props = {
   onGoAnalysis: () => void;
-  onGoMethods: () => void;
   onGoGenerate: () => void;
   onGoScripts: () => void;
   onGoCollection: () => void;
   onOpenItem: (id: number) => void;
   onGenerateTopic?: (topic: string) => void;
+  onFindSimilar?: (query: string) => void;
+  onGoSettings?: () => void;
 };
 
-export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onGoCollection, onOpenItem, onGenerateTopic }: Props) {
-  const [poolTab, setPoolTab] = useState<'all' | 'analyzed' | 'pending'>('all');
+export function Home({ onGoAnalysis, onGoGenerate, onGoScripts, onGoCollection, onOpenItem, onGenerateTopic, onFindSimilar, onGoSettings }: Props) {
+  const [poolTab, setPoolTab] = useState<'all' | 'analyzed' | 'pending' | 'viral'>('all');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [cardCount, setCardCount] = useState<number | null>(null);
   const [gens, setGens] = useState<GenerationSummary[]>([]);
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const [pool, setPool] = useState<RecentItem[]>([]);
   const [hot, setHot] = useState<{ words: { word: string; count: number }[]; source: string } | null>(null);
+  const [intent, setIntent] = useState('');
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [stepOpen, setStepOpen] = useState(false);
+  const [aiPlan, setAiPlan] = useState<AiSuggestion | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [pickedTopic, setPickedTopic] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -67,18 +76,67 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
 
   // 爆款池：按点赞量绝对值排（用户口径：就看点赞量）
   const likes = (it: RecentItem) => Number(it.metrics?.like ?? 0);
-  const viral = [...pool].sort((a, b) => likes(b) - likes(a)).slice(0, 12);
-  // 展示头轮播：取有封面的前 12 条，复制一份实现无缝
-  const heroItems = [...pool].slice(0, 12);
 
-  const poolShown = pool
-    .filter((it) => {
-      const analyzed = it.analysisState === 'done' || it.analysisState === 'partial';
-      if (poolTab === 'analyzed') return analyzed;
-      if (poolTab === 'pending') return !analyzed;
-      return true;
-    })
-    .slice(0, 8);
+  const compact = (n: number) => (n >= 10000 ? (n / 10000).toFixed(1) + ' 万' : String(n));
+
+  // 热词 → 一句完整的话（用户不用自己把词拼成话题）
+  const topicIdeas = (hot?.words ?? []).slice(0, 3).map((w, i) => {
+    const lines = [
+      `${w.word}实测：我拿它做完一件真事，结果和宣传的不一样`,
+      `${w.word}到底值不值？跟了三天，说三个结论`,
+      `别急着上${w.word}，先把这三个坑讲清楚`,
+    ];
+    return lines[i % lines.length];
+  });
+
+  /** 整句话直接搜会搜不到，取热词或首个短句当关键词（不按空格切，避免只剩下「AI」这种泛词） */
+  const similarQuery = (text: string) => {
+    const t = text.trim();
+    // 纯英文短词（AI、PPT）太泛，至少 4 个字母才当关键词
+    const usable = (w: string) => (/^[A-Za-z0-9]+$/.test(w) ? w.length >= 4 : w.length >= 2);
+    const hit = (hot?.words ?? []).find((w) => usable(w.word) && t.includes(w.word));
+    if (hit) return hit.word;
+    const head = t.split(/[，,。.：:！!？?、]/).map((s) => s.trim()).filter(Boolean)[0] ?? t;
+    return head.length > 14 ? head.slice(0, 14) : head;
+  };
+
+  /** 真的调模型：一句话 → 选题 / 相似爆款检索词 / 目标账号方向 */
+  const runSuggest = async (text: string) => {
+    setAiBusy(true);
+    setAiError(null);
+    setAiPlan(null);
+    setPickedTopic(null);
+    try {
+      const plan = await suggestByAi(text, (hot?.words ?? []).map((w) => w.word).slice(0, 16));
+      setAiPlan(plan);
+      setPickedTopic(plan.topics[0]?.title ?? null);
+    } catch (e) {
+      const raw = e instanceof Error ? e.message : String(e);
+      setAiError(raw.includes('no_llm_config')
+        ? '还没有可用的模型，先去「设置 → AI 接入」配一个；下面是本地兜底。'
+        : `模型没返回结果（${raw}），下面是本地兜底。`);
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const poolShown = poolTab === 'viral'
+    ? [...pool].sort((a, b) => likes(b) - likes(a)).slice(0, 16)
+    : pool
+      .filter((it) => {
+        const analyzed = it.analysisState === 'done' || it.analysisState === 'partial';
+        if (poolTab === 'analyzed') return analyzed;
+        if (poolTab === 'pending') return !analyzed;
+        return true;
+      })
+      .slice(0, 16);
+
+  // 左侧池子排两行滚动；池子太短时第二行复用第一行，避免空行
+  const poolHalf = Math.ceil(poolShown.length / 2);
+  const poolRows = [
+    poolShown.slice(0, poolHalf),
+    poolShown.slice(poolHalf).length ? poolShown.slice(poolHalf) : poolShown.slice(0, poolHalf),
+  ];
 
   const stats: { label: string; value: string | number; hint?: string }[] = [
     { label: '账号', value: overview?.accounts ?? '—' },
@@ -90,320 +148,363 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
   ];
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6 py-6">
-      <header className="space-y-2">
-        <p className="text-[12.5px] text-white/50">创作首页</p>
-        <h1 className="text-[26px] font-semibold leading-tight text-white">
-          把别人的视频拆成方法，再用方法写自己的脚本
-        </h1>
-        <p className="max-w-[640px] text-[13px] leading-6 text-white/60">
-          左边是真实的采集与拆解结果，右边是方法库和生成出来的脚本。
-          下面这些数字都来自本地数据库，不是演示值。
-        </p>
+    <div className="home-scope mx-auto max-w-[1200px] space-y-6 py-6">
+      <header className="relative flex flex-col items-center pt-1">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const text = intent.trim();
+            if (!text) return;
+            setSuggestOpen(false);
+            setStepOpen(true);
+            void runSuggest(text);
+          }}
+          className="relative w-full max-w-[760px]"
+        >
+          <div className="flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.06] px-3 py-2 transition focus-within:border-white/30">
+            <span className="text-[14px] text-white/35" aria-hidden="true">✎</span>
+            <input
+              value={intent}
+              onChange={(event) => {
+                setIntent(event.target.value);
+                setAiPlan(null);
+                setAiError(null);
+                setPickedTopic(null);
+                if (!event.target.value.trim()) setStepOpen(false);
+              }}
+              onFocus={() => setSuggestOpen(true)}
+              onBlur={() => window.setTimeout(() => setSuggestOpen(false), 140)}
+              onKeyDown={(event) => { if (event.key === 'Escape') setSuggestOpen(false); }}
+              placeholder="一句话说清你想做什么，例如：AI 会议纪要工具实测"
+              aria-label="一句话创作入口"
+              className="min-w-0 flex-1 bg-transparent text-[14px] text-white outline-none placeholder:text-white/35"
+            />
+            <button
+              type="submit"
+              disabled={!intent.trim()}
+              className="shrink-0 rounded-md bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white transition disabled:opacity-40"
+            >
+              下一步
+            </button>
+          </div>
+          {suggestOpen && (hot?.words?.length ?? 0) > 0 && (
+            <div className="absolute left-0 right-0 top-full z-30 mt-1.5 rounded-xl border border-white/10 bg-[#171d26] p-2 shadow-xl">
+              <p className="px-1 text-[10.5px] text-white/40">拆解样本里的热词，点一下插入输入框，可继续补成完整话题</p>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {(hot?.words ?? []).slice(0, 10).map((w) => (
+                  <button
+                    key={w.word}
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setIntent((previous) => previous.trim() ? `${previous.trim()} ${w.word}` : w.word);
+                      setSuggestOpen(false);
+                    }}
+                    className="rounded border border-white/10 bg-white/[0.06] px-2 py-0.5 text-[11.5px] text-white/75 transition hover:text-white"
+                  >
+                    {w.word}
+                  </button>
+                ))}
+              </div>
+              {topicIdeas.length > 0 && (
+                <>
+                  <p className="mt-2 px-1 text-[10.5px] text-white/40">或者直接用一句完整的话</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {topicIdeas.map((idea, i) => (
+                      <li key={i}>
+                        <button
+                          type="button"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            setIntent(idea);
+                            setSuggestOpen(false);
+                            setStepOpen(true);
+                          }}
+                          className="w-full rounded px-1.5 py-1 text-left text-[12px] leading-5 text-white/75 transition hover:bg-white/[0.06] hover:text-white"
+                        >
+                          {idea}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
+        </form>
+
+        {stepOpen && intent.trim() && (
+          <div className="absolute left-1/2 top-full z-30 mt-1 w-full max-w-[760px] -translate-x-1/2 rounded-xl border border-white/15 bg-[#171d26] p-3 shadow-2xl">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-[10.5px] text-white/40">这句话接下来怎么用？</p>
+              <span className="text-[10.5px] text-white/35">
+                {aiBusy ? 'AI 正在读这句话…' : aiPlan ? `AI 建议 · ${aiPlan.model ?? ''}` : aiError ? '本地兜底建议' : ''}
+              </span>
+            </div>
+            <p className="mt-1 text-[13px] leading-5 text-white/90">{intent.trim()}</p>
+
+            {aiError && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] leading-4 text-amber-400">
+                <span>{aiError}</span>
+                {onGoSettings && (
+                  <button type="button" onClick={onGoSettings} className="underline hover:text-amber-300">去配置模型</button>
+                )}
+              </div>
+            )}
+
+            {aiBusy && (
+              <p className="mt-2 text-[11.5px] text-white/45">正在拆切口、找检索词，几秒就好…</p>
+            )}
+
+            {(aiPlan?.topics?.length ?? 0) > 0 && (
+              <div className="mt-2">
+                <p className="text-[10.5px] text-white/40">推荐选题（点一个换成它，再决定下一步）</p>
+                <ul className="mt-1 space-y-1">
+                  {(aiPlan?.topics ?? []).map((t) => {
+                    const active = pickedTopic === t.title;
+                    return (
+                      <li key={t.title}>
+                        <button
+                          type="button"
+                          onClick={() => setPickedTopic(t.title)}
+                          className={`w-full rounded border px-2 py-1 text-left transition ${active ? 'border-brand/60 bg-white/[0.12]' : 'border-white/10 bg-white/[0.04] hover:border-white/25'}`}
+                        >
+                          <span className="block text-[12px] leading-5 text-white/85">{t.title}</span>
+                          {t.angle && <span className="block text-[10.5px] leading-4 text-white/40">{t.angle}</span>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {!aiPlan && !aiBusy && (
+              <div className="mt-2">
+                <p className="text-[10.5px] text-white/40">或者直接用一句完整的话</p>
+                <ul className="mt-1 space-y-0.5">
+                  {topicIdeas.map((idea) => (
+                    <li key={idea}>
+                      <button
+                        type="button"
+                        onClick={() => { setIntent(idea); setPickedTopic(idea); }}
+                        className="w-full rounded px-1.5 py-1 text-left text-[12px] leading-5 text-white/75 transition hover:bg-white/[0.06] hover:text-white"
+                      >
+                        {idea}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {(aiPlan?.keywords?.length ?? 0) > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-[10.5px] text-white/40">相似爆款检索词</span>
+                {(aiPlan?.keywords ?? []).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => onFindSimilar?.(k)}
+                    className="rounded border border-white/10 bg-white/[0.06] px-1.5 py-0.5 text-[10.5px] text-white/70 transition hover:border-white/30 hover:text-white"
+                  >
+                    {k}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {aiPlan?.accountHint && (
+              <p className="mt-1.5 text-[11px] leading-4 text-white/45">目标账号：{aiPlan.accountHint}</p>
+            )}
+
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => onGenerateTopic?.(pickedTopic ?? intent.trim())}
+                className="rounded-lg border border-white/10 bg-white/[0.06] px-2.5 py-2 text-left transition hover:border-white/30 hover:bg-white/[0.12]"
+              >
+                <span className="text-[12px] font-medium text-white">生成话题 / 选题 →</span>
+                <span className="mt-0.5 block text-[10.5px] leading-4 text-white/50">用选中的选题进生成，再挑方法卡</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onFindSimilar?.(aiPlan?.similarQuery ?? aiPlan?.keywords?.[0] ?? similarQuery(intent))}
+                className="rounded-lg border border-white/10 bg-white/[0.06] px-2.5 py-2 text-left transition hover:border-white/30 hover:bg-white/[0.12]"
+              >
+                <span className="text-[12px] font-medium text-white">查看相似爆款 →</span>
+                <span className="mt-0.5 block text-[10.5px] leading-4 text-white/50">
+                  按「{aiPlan?.similarQuery ?? aiPlan?.keywords?.[0] ?? similarQuery(intent)}」去作品库搜
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onGoCollection}
+                className="rounded-lg border border-white/10 bg-white/[0.06] px-2.5 py-2 text-left transition hover:border-white/30 hover:bg-white/[0.12]"
+              >
+                <span className="text-[12px] font-medium text-white">查看目标账号 →</span>
+                <span className="mt-0.5 block text-[10.5px] leading-4 text-white/50">去账号库看谁在做这类内容，加对标、开采集</span>
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       {error && <p className="text-[12.5px] text-amber-400">{error}</p>}
 
-      <section className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
-        <div className="marquee-track py-2">
-          {[...heroItems, ...heroItems].map((it, i) => (
-            <button
-              key={it.id + '-' + i}
-              type="button"
-              onClick={() => onOpenItem(it.id)}
-              className="relative shrink-0 overflow-hidden rounded-lg border border-white/10"
-              style={{ width: 150, height: 200 }}
-              title={it.title}
-            >
-              <img
-                src={artifactUrl(it.id, 'cover')}
-                alt=""
-                loading="lazy"
-                className="h-full w-full object-cover"
-                onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = '0'; }}
-              />
-              <span className="absolute bottom-0 left-0 right-0 bg-black/55 px-1.5 py-1 text-left text-[10px] leading-3 text-white/85">
-                {likes(it) >= 10000 ? (likes(it) / 10000).toFixed(1) + ' 万赞' : likes(it) + ' 赞'}
+      {/* 左：爆款视频池（自动滚动两行）；右：数据统计 + 任务与消息 */}
+      <div className="grid items-stretch gap-3 lg:grid-cols-[minmax(0,1fr)_332px]">
+        <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h2 className="text-[13px] font-medium text-white">爆款视频池</h2>
+              <span className="text-[10.5px] text-white/35">
+                已采集 {overview?.items ?? '—'} 条 · 卡片自动滚动，悬停暂停
               </span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {stats.map((s) => (
-          <div key={s.label} className="rounded-lg border border-white/10 bg-white/[0.04] p-3">
-            <p className="text-[11.5px] text-white/45">{s.label}</p>
-            <p className="mt-1 text-[22px] font-semibold tabular-nums text-white">{s.value}</p>
-            {s.hint && <p className="text-[10.5px] text-white/35">{s.hint}</p>}
-          </div>
-        ))}
-      </section>
-
-      <section className="grid gap-3 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={onGoGenerate}
-          className="rounded-lg border border-white/10 bg-white/[0.07] p-4 text-left transition hover:bg-white/[0.12]"
-        >
-          <p className="text-[13px] font-medium text-white">按方法生成 →</p>
-          <p className="mt-1 text-[12px] leading-5 text-white/55">
-            输入一个话题，从方法库匹配 2–3 张卡，各出一版脚本，再独立核查。
-          </p>
-        </button>
-        <button
-          type="button"
-          onClick={onGoAnalysis}
-          className="rounded-lg border border-white/10 bg-white/[0.07] p-4 text-left transition hover:bg-white/[0.12]"
-        >
-          <p className="text-[13px] font-medium text-white">继续拆解 →</p>
-          <p className="mt-1 text-[12px] leading-5 text-white/55">
-            挑一条作品拆结构、看校验记录，拆完的东西会进方法库。
-          </p>
-        </button>
-        <button
-          type="button"
-          onClick={onGoMethods}
-          className="rounded-lg border border-white/10 bg-white/[0.07] p-4 text-left transition hover:bg-white/[0.12]"
-        >
-          <p className="text-[13px] font-medium text-white">翻方法库 →</p>
-          <p className="mt-1 text-[12px] leading-5 text-white/55">
-            23 张卡，按标签检索，能看到每张卡的适用条件与样本差异。
-          </p>
-        </button>
-        <button
-          type="button"
-          onClick={onGoScripts}
-          className="rounded-lg border border-white/10 bg-white/[0.07] p-4 text-left transition hover:bg-white/[0.12]"
-        >
-          <p className="text-[13px] font-medium text-white">脚本库 →</p>
-          <p className="mt-1 text-[12px] leading-5 text-white/55">
-            生成出来的脚本在这里，可以改字、改画面，改完导出 Markdown。
-          </p>
-        </button>
-      </section>
-
-      <section className="grid gap-3 lg:grid-cols-2">
-        <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-[12.5px] font-medium text-white/80">最近拆解</h2>
-            <button type="button" className="text-[11.5px] text-white/45 hover:text-white" onClick={onGoAnalysis}>全部</button>
-          </div>
-          {!recent.length && <p className="mt-2 text-[12px] text-white/40">还没有拆解记录，去「视频拆解」挑一条。</p>}
-          <ul className="mt-1.5 space-y-1">
-            {recent.map((it) => (
-              <li key={it.id}>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {([
+                ['all', '全部'],
+                ['analyzed', '已拆解'],
+                ['pending', '待拆解'],
+                ['viral', '按点赞'],
+              ] as const).map(([k, label]) => (
                 <button
+                  key={k}
+                  type="button"
+                  onClick={() => setPoolTab(k)}
+                  className={`rounded border px-2 py-0.5 text-[11px] transition ${poolTab === k ? 'border-white/40 bg-white/15 text-white' : 'border-white/10 text-white/45 hover:text-white/80'}`}
+                >
+                  {label}
+                </button>
+              ))}
+              <button type="button" className="ml-1 text-[11.5px] text-white/45 hover:text-white" onClick={onGoCollection}>抓取管理</button>
+            </div>
+          </div>
+          {!pool.length && <p className="px-3 py-6 text-[12px] text-white/40">还没有采集到作品，去「抓取管理」加一个账号。</p>}
+          {[
+            { items: poolRows[0], reverse: false, duration: '52s' },
+            { items: poolRows[1], reverse: true, duration: '68s' },
+          ].map((row, rowIndex) => (
+            <div
+              key={rowIndex}
+              className="marquee-track py-2"
+              style={{ animationDirection: row.reverse ? 'reverse' : 'normal', animationDuration: row.duration }}
+            >
+              {[...row.items, ...row.items].map((it, i) => (
+                <button
+                  key={it.id + '-' + i}
                   type="button"
                   onClick={() => onOpenItem(it.id)}
-                  className="flex w-full items-baseline gap-2 rounded px-1.5 py-1 text-left hover:bg-white/[0.06]"
+                  className="group w-[150px] shrink-0 text-left"
+                  title={it.title}
                 >
-                  <span className="min-w-0 flex-1 truncate text-[12px] text-white/75">{it.title}</span>
-                  <span className="shrink-0 text-[10.5px] text-white/35">{it.accountName ?? ''}</span>
+                  <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg border border-white/10 bg-white/[0.06]">
+                    <img
+                      src={artifactUrl(it.id, 'cover')}
+                      alt=""
+                      loading="lazy"
+                      className="h-full w-full object-cover transition group-hover:scale-[1.03]"
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = '0'; }}
+                    />
+                    <span className="absolute bottom-1 left-1 rounded bg-black/55 px-1 text-[10px] leading-4 text-white/90">
+                      ♥ {likes(it) ? compact(likes(it)) : '—'}
+                    </span>
+                    {it.relativeHeat != null && it.relativeHeat >= 1.5 && (
+                      <span className="absolute right-1 top-1 rounded bg-black/55 px-1 text-[9.5px] leading-4 text-amber-300">
+                        {it.relativeHeat.toFixed(1)}×
+                      </span>
+                    )}
+                    {(it.analysisState === 'done' || it.analysisState === 'partial') && (
+                      <span className="absolute left-1 top-1 rounded bg-black/55 px-1 text-[9.5px] leading-4 text-white/90">已拆解</span>
+                    )}
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-white/85">{it.title}</p>
+                  <p className="mt-0.5 truncate text-[10px] text-white/40">
+                    {it.accountName ?? '未知账号'}
+                    {Number(it.metrics?.collect ?? 0) > 0 ? ` · 藏 ${compact(Number(it.metrics?.collect ?? 0))}` : ''}
+                  </p>
                 </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-[12.5px] font-medium text-white/80">最近生成</h2>
-            <button type="button" className="text-[11.5px] text-white/45 hover:text-white" onClick={onGoScripts}>脚本库</button>
-          </div>
-          {!gens.length && <p className="mt-2 text-[12px] text-white/40">还没有生成记录，去「按方法生成」跑一次。</p>}
-          <ul className="mt-1.5 space-y-1">
-            {gens.map((g) => (
-              <li key={g.id}>
-                <button
-                  type="button"
-                  onClick={onGoScripts}
-                  className="flex w-full items-baseline gap-2 rounded px-1.5 py-1 text-left hover:bg-white/[0.06]"
-                >
-                  <span className="min-w-0 flex-1 truncate text-[12px] text-white/75">{g.topic || '(无话题)'}</span>
-                  <span className="shrink-0 text-[10.5px] text-white/35">{g.candidateCount} 版</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section className="space-y-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-[12.5px] font-medium text-white/80">
-            视频池 <span className="ml-1 text-[11px] font-normal text-white/40">已采集 {overview?.items ?? '—'} 条 · 按热度排</span>
-          </h2>
-          <div className="flex items-center gap-1.5">
-            {([
-              ['all', '全部'],
-              ['analyzed', '已拆解'],
-              ['pending', '待拆解'],
-            ] as const).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setPoolTab(k)}
-                className={`rounded border px-1.5 py-0.5 text-[11px] ${poolTab === k ? 'border-white/40 bg-white/15 text-white' : 'border-white/10 text-white/45 hover:text-white/80'}`}
-              >
-                {label}
-              </button>
-            ))}
-            <button type="button" className="ml-1 text-[11.5px] text-white/45 hover:text-white" onClick={onGoCollection}>抓取管理</button>
-          </div>
-        </div>
-        {!pool.length && <p className="text-[12px] text-white/40">还没有采集到作品，去「抓取管理」加一个账号。</p>}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-          {poolShown.map((it) => (
-            <button
-              key={it.id}
-              type="button"
-              onClick={() => onOpenItem(it.id)}
-              className="group overflow-hidden rounded-lg border border-white/10 bg-white/[0.04] text-left transition hover:border-white/25"
-            >
-              <div className="aspect-[3/4] w-full overflow-hidden bg-white/[0.06]">
-                <img
-                  src={artifactUrl(it.id, 'cover')}
-                  alt=""
-                  loading="lazy"
-                  className="h-full w-full object-cover transition group-hover:scale-[1.03]"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }}
-                />
-              </div>
-              <div className="p-1.5">
-                <p className="line-clamp-2 text-[11px] leading-4 text-white/75">{it.title}</p>
-                <p className="mt-0.5 text-[10px] text-white/35">
-                  {it.analysisState === 'done' || it.analysisState === 'partial' ? '已拆解' : it.cacheState === 'cached' ? '已下载' : '待处理'}
-                </p>
-              </div>
-            </button>
+              ))}
+            </div>
           ))}
-        </div>
-      </section>
+        </section>
 
-      <section className="grid gap-3 lg:grid-cols-2">
-        <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-[12.5px] font-medium text-white/80">话题</h2>
-            <button type="button" className="text-[11.5px] text-white/45 hover:text-white" onClick={onGoGenerate}>去生成</button>
-          </div>
-          <p className="mt-1 text-[11.5px] leading-5 text-white/40">
-            生成过的话题可以直接再做一版；新话题在生成页输入。
-          </p>
-          {!gens.length && <p className="mt-2 text-[12px] text-white/35">还没有生成过话题。</p>}
-          <ul className="mt-1.5 space-y-1">
-            {gens.map((g) => (
-              <li key={g.id}>
-                <button
-                  type="button"
-                  onClick={onGoGenerate}
-                  className="flex w-full items-baseline gap-2 rounded px-1.5 py-1 text-left hover:bg-white/[0.06]"
-                >
-                  <span className="min-w-0 flex-1 truncate text-[12px] text-white/75">{g.topic || '(无话题)'}</span>
-                  <span className="shrink-0 text-[10.5px] text-white/30">{new Date(g.savedAt).toLocaleDateString()}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <aside className="flex min-w-0 flex-col gap-3">
+          <section className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-[13px] font-medium text-white">数据统计</h2>
+              <span className="text-[10.5px] text-white/35">本地采集库</span>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {stats.map((s) => (
+                <div key={s.label} className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-2">
+                  <p className="text-[10.5px] text-white/40">{s.label}</p>
+                  <p className="mt-0.5 text-[19px] font-semibold leading-6 tabular-nums text-white">{s.value}</p>
+                </div>
+              ))}
+            </div>
+          </section>
 
-        <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
-          <h2 className="text-[12.5px] font-medium text-white/80">
-            热词辅助
-            <span className="ml-1 text-[11px] font-normal text-white/40">{hot?.source ?? ''}</span>
-          </h2>
-          <p className="mt-1 text-[11.5px] leading-5 text-white/40">
-            这些词是你自己这批视频里屏上反复出现的，不是平台榜单。
-          </p>
-          {!hot?.words?.length && <p className="mt-2 text-[12px] text-white/35">拆解几条视频后这里会有词。</p>}
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {(hot?.words ?? []).map((w) => (
-              <button
-                key={w.word}
-                type="button"
-                onClick={() => onGenerateTopic?.(w.word)}
-                className="rounded border border-white/10 bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-white/70 transition hover:border-white/30 hover:text-white"
-                title={`出现 ${w.count} 次 · 点一下带进生成页`}
-              >
-                {w.word}
-                <span className="ml-1 text-white/30">{w.count}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
+          <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-white/10 bg-white/[0.04] p-3">
+            <div className="flex items-baseline justify-between border-b border-white/10 pb-2">
+              <h2 className="text-[13px] font-medium text-white">任务与消息</h2>
+              <span className="text-[10.5px] text-white/35">最近 {recent.length + gens.length} 条</span>
+            </div>
 
-      <section className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[12.5px] font-medium text-white/80">采集</h2>
-          <button type="button" className="text-[11.5px] text-white/45 hover:text-white" onClick={onGoCollection}>抓取管理</button>
-        </div>
-        <p className="mt-1 text-[12px] leading-5 text-white/50">
-          加账号、抓作品、下载视频都在「抓取管理」。已下载 {overview?.downloaded ?? '—'} 条，
-          已拆解 {overview?.analyzed ?? '—'} 条。
-        </p>
-      </section>
+            <div className="mt-2 flex items-baseline justify-between">
+              <p className="text-[10.5px] text-white/35">最近拆解</p>
+              <button type="button" className="text-[10.5px] text-white/40 hover:text-white" onClick={onGoAnalysis}>全部</button>
+            </div>
+            {!recent.length && <p className="mt-1 text-[11.5px] text-white/35">还没有拆解记录。</p>}
+            <ul className="mt-1 space-y-0.5">
+              {recent.slice(0, 3).map((it) => (
+                <li key={it.id}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenItem(it.id)}
+                    className="flex w-full items-baseline gap-1.5 rounded px-1 py-1 text-left hover:bg-white/[0.06]"
+                  >
+                    <span className="shrink-0 rounded border border-white/10 bg-white/[0.06] px-1 text-[9.5px] leading-4 text-white/55">拆解</span>
+                    <span className="min-w-0 flex-1 truncate text-[11.5px] text-white/75">{it.title}</span>
+                    <span className="shrink-0 text-[10px] text-white/30">{it.accountName ?? ''}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
 
-      <section className="space-y-2">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-[12.5px] font-medium text-white/80">
-            爆款池 <span className="ml-1 text-[11px] font-normal text-white/40">按点赞量排 · 前 12</span>
-          </h2>
-          <button type="button" className="text-[11.5px] text-white/45 hover:text-white" onClick={onGoAnalysis}>去拆解</button>
-        </div>
-        {!viral.length && <p className="text-[12px] text-white/40">还没有采集到作品。</p>}
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {viral.map((it, i) => (
+            <div className="mt-2 flex items-baseline justify-between">
+              <p className="text-[10.5px] text-white/35">最近生成</p>
+              <button type="button" className="text-[10.5px] text-white/40 hover:text-white" onClick={onGoScripts}>脚本库</button>
+            </div>
+            {!gens.length && <p className="mt-1 text-[11.5px] text-white/35">还没有生成记录。</p>}
+            <ul className="mt-1 space-y-0.5">
+              {gens.slice(0, 3).map((g) => (
+                <li key={g.id}>
+                  <button
+                    type="button"
+                    onClick={() => onGenerateTopic?.(g.topic ?? '')}
+                    title="点一下把这个话题带回生成页"
+                    className="flex w-full items-baseline gap-1.5 rounded px-1 py-1 text-left hover:bg-white/[0.06]"
+                  >
+                    <span className="shrink-0 rounded border border-white/10 bg-white/[0.06] px-1 text-[9.5px] leading-4 text-white/55">生成</span>
+                    <span className="min-w-0 flex-1 truncate text-[11.5px] text-white/75">{g.topic || '(无话题)'}</span>
+                    <span className="shrink-0 text-[10px] text-white/30">{g.candidateCount} 版</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+
             <button
-              key={it.id}
               type="button"
-              onClick={() => onOpenItem(it.id)}
-              className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] p-2 text-left transition hover:border-white/25"
+              onClick={onGoGenerate}
+              className="mt-auto w-full rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1.5 text-left text-[11.5px] text-white/70 transition hover:border-white/30 hover:text-white"
             >
-              <span className={`w-6 shrink-0 text-center text-[13px] font-semibold tabular-nums ${i < 3 ? 'text-amber-400' : 'text-white/35'}`}>{i + 1}</span>
-              <img
-                src={artifactUrl(it.id, 'cover')}
-                alt=""
-                loading="lazy"
-                className="h-12 w-9 shrink-0 rounded object-cover"
-                onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = '0'; }}
-              />
-              <span className="min-w-0 flex-1">
-                <span className="line-clamp-2 text-[11.5px] leading-4 text-white/80">{it.title}</span>
-                <span className="mt-0.5 block text-[10.5px] text-white/40">
-                  {likes(it) >= 10000 ? (likes(it) / 10000).toFixed(1) + ' 万赞' : likes(it) + ' 赞'}
-                  {it.accountName ? ' · ' + it.accountName : ''}
-                </span>
-              </span>
+              + 新任务：按方法生成一版脚本
             </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="space-y-2">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-[12.5px] font-medium text-white/80">
-            话题卡 <span className="ml-1 text-[11px] font-normal text-white/40">生成过的话题 · 点一下接着做</span>
-          </h2>
-          <button type="button" className="text-[11.5px] text-white/45 hover:text-white" onClick={onGoGenerate}>新话题</button>
-        </div>
-        {!gens.length && <p className="text-[12px] text-white/40">还没有生成过话题。</p>}
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {gens.map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              onClick={() => onGenerateTopic?.(g.topic ?? '')}
-              className="rounded-lg border border-white/10 bg-white/[0.04] p-2.5 text-left transition hover:border-white/25"
-            >
-              <p className="line-clamp-2 text-[12px] leading-5 text-white/80">{g.topic || '(无话题)'}</p>
-              <p className="mt-1 text-[10.5px] text-white/35">
-                {g.candidateCount} 版 · {new Date(g.savedAt).toLocaleDateString()}
-              </p>
-            </button>
-          ))}
-        </div>
-      </section>
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }

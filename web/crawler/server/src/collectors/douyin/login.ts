@@ -1,7 +1,7 @@
 import type { Page } from 'puppeteer-core';
 import { eventBus } from '../../events';
 import { logger } from '../../logger';
-import { ensureChrome, sleep } from '../chrome';
+import { ensureChrome, showChromeWindow, sleep } from '../chrome';
 
 export interface DouyinLoginState {
   loggedIn: boolean;
@@ -56,10 +56,12 @@ export async function probeLogin(page: Page): Promise<DouyinLoginState> {
 }
 
 export async function openLoginWindow(): Promise<void> {
-  const browser = await ensureChrome('douyin');
+  const browser = await ensureChrome('douyin', { visible: true });
   const page = await browser.newPage();
   await page.goto('https://www.douyin.com/', { waitUntil: 'domcontentloaded', timeout: 30_000 });
   await page.bringToFront();
+  // 专用窗口平时在屏幕外，登录时必须拉回桌面，否则用户看不到扫码页
+  await showChromeWindow(browser);
   logger.info('opened host login window');
   eventBus.publish({
     type: 'host.guidance',
@@ -81,6 +83,8 @@ export function publishGuidanceDone(): void {
 }
 
 export function publishBlockGuidance(): void {
+  // 验证码/风控页只存在于屏幕外的专用窗口，用户看不到就没法处理，先把它拉到桌面
+  void showChromeWindow();
   eventBus.publish({
     type: 'host.guidance',
     ts: new Date().toISOString(),

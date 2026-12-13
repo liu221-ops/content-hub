@@ -1,34 +1,25 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { hotWordSeeds, workShowcase } from './data/mock';
-import type { AppState, ScriptProject, WorkCard } from './data/entities';
-import type { ContentFormat } from './lib/intent';
-import { generateDraft } from './lib/generate';
-import { newId } from './lib/storage';
+import type { AppState, LocalTrashEntry, Material, ScriptSchedule, TopicCluster } from './data/entities';
 import { defaultState, loadState, saveState } from './lib/store';
 import { applyTheme, readTheme, resolveTheme, saveTheme } from './lib/theme';
 import type { AccentKey, ThemeMode } from './lib/theme';
 import { Calendar } from './pages/Calendar';
 import { ScriptLibrary } from './pages/ScriptLibrary';
 import { Home } from './pages/Home';
-import { Editor } from './pages/Editor';
 import { Settings } from './pages/Settings';
 import type { SettingsTab } from './pages/Settings';
 import { Studio } from './pages/Studio';
 import { Works } from './pages/Works';
 import { Analysis } from './pages/Analysis';
-import { MethodLibrary } from './pages/MethodLibrary';
-import { Generator } from './pages/Generator';
+import { MethodWorkbench } from './pages/MethodWorkbench';
+import type { MethodTab } from './pages/MethodWorkbench';
 import { Collection } from './pages/Collection';
+import { Trash } from './pages/Trash';
 import type { WorksTab } from './pages/Works';
-import type { Layer, Motif, Page, Template, TemplateId, Topic } from './types';
 
-const contentFormats: ContentFormat[] = ['口播视频', '图文'];
+import type { Page } from './types';
 
-const searchSuggestions = Array.from(new Set([
-  ...hotWordSeeds.slice(0, 4).map((item) => `${item.word} 实测怎么做`),
-  '一周 AI 大事盘点',
-  'AI 会议纪要工具实测',
-]));
+const NAV_COLLAPSE_KEY = 'contenthub.nav.collapsed';
 
 export default function App() {
   const [state, setState] = useState<AppState>(defaultState);
@@ -38,23 +29,19 @@ export default function App() {
   const [pendingTopic, setPendingTopic] = useState<string | undefined>(undefined);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('account');
   const [worksTab, setWorksTab] = useState<WorksTab>('cards');
-  const [worksFocus] = useState<{ workId: string; query: string; category: string } | null>(null);
-  const [intent, setIntent] = useState('');
-  const [, setSubmittedIntent] = useState('');
-  const [contentFormat, setContentFormat] = useState<ContentFormat>('口播视频');
+  const [analysisItemId, setAnalysisItemId] = useState<number | null>(null);
+  const [analysisQuery, setAnalysisQuery] = useState<{ q: string; at: number } | null>(null);
+  const [methodTab, setMethodTab] = useState<MethodTab>('cards');
+  const [scriptId, setScriptId] = useState<string | null>(null);
+  const [navCollapsed, setNavCollapsed] = useState(() => window.localStorage.getItem(NAV_COLLAPSE_KEY) === '1');
   const initialTheme = useMemo(() => readTheme(), []);
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialTheme.mode);
   const [accent, setAccent] = useState<AccentKey>(initialTheme.accent);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() => resolveTheme(initialTheme.mode));
-  const [scrolled, setScrolled] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    window.localStorage.setItem(NAV_COLLAPSE_KEY, navCollapsed ? '1' : '0');
+  }, [navCollapsed]);
 
   useLayoutEffect(() => {
     applyTheme(themeMode, accent);
@@ -91,9 +78,7 @@ export default function App() {
 
 
 
-  const activeProject = state.projects.find((project) => project.id === state.activeProjectId) ?? null;
-  const activeTemplate = state.templates.find((item) => item.id === activeProject?.templateId) ?? null;
-  const scheduledCount = state.projects.filter((project) => project.scheduledDate).length;
+  const scheduledCount = Object.keys(state.schedules ?? {}).length;
 
 
 
@@ -102,77 +87,72 @@ export default function App() {
 
 
 
-  function createProject(topic: Topic, templateId: TemplateId, sourceWorkId?: string) {
-    // 重复采用同一选题 + 模板时，直接打开原项目，避免生成重复草稿
-    const existing = state.projects.find((project) => project.topic.id === topic.id && project.templateId === templateId);
-    if (existing) {
-      openProject(existing);
-      return;
-    }
-    const id = newId();
-    const now = new Date().toISOString();
-    const template = state.templates.find((item) => item.id === templateId) ?? state.templates[0];
-    const draft = generateDraft(topic, template, state.profile);
-    const project: ScriptProject = {
-      id,
-      topic,
-      templateId,
-      sourceWorkId,
-      draft,
-      initialDraft: { ...draft, titles: [...draft.titles], blocks: { ...draft.blocks }, shots: draft.shots?.map((shot) => ({ ...shot })) },
-      status: 'draft',
-      createdAt: now,
-      updatedAt: now,
-    };
-    setState((previous) => ({ ...previous, projects: [project, ...previous.projects], activeProjectId: id }));
-    setPage('editor');
+  /** 删除素材：移入回收站而不是直接丢弃 */
+  function removeMaterials(next: Material[]) {
+    setState((previous) => {
+      const removed = previous.materials.filter((item) => !next.some((kept) => kept.id === item.id));
+      if (!removed.length) return { ...previous, materials: next };
+      const now = new Date().toISOString();
+      const entries: LocalTrashEntry[] = removed.map((item) => ({ kind: 'material', id: item.id, deletedAt: now, name: item.title || item.url, data: item }));
+      return { ...previous, materials: next, trash: [...entries, ...previous.trash] };
+    });
   }
 
-  function adoptWork(work: WorkCard, templateId: TemplateId) {
-    const topic: Topic = {
-      id: `work-${work.id}`,
-      title: `用「${work.hookType}」重做：${work.title}`,
-      score: workShowcase[work.id]?.heat ?? work.transferability * 20,
-      reason: work.summary,
-      motif: work.motif as Motif,
-      layer: work.layer as Layer,
-      sources: [{ title: work.title, url: work.url, platform: '抖音' }],
-      estMinutes: work.zeroShot ? 30 : 60,
-      suggestedTemplate: work.templateId ?? templateId,
-      sponsoredRisk: work.sponsored !== 'no',
-    };
-    createProject(topic, templateId, work.id);
+  /** 删除话题：移入回收站，素材本身不动 */
+  function removeClusters(next: TopicCluster[]) {
+    setState((previous) => {
+      const removed = previous.clusters.filter((item) => !next.some((kept) => kept.id === item.id));
+      if (!removed.length) return { ...previous, clusters: next };
+      const now = new Date().toISOString();
+      const entries: LocalTrashEntry[] = removed.map((item) => ({ kind: 'cluster', id: item.id, deletedAt: now, name: item.title, data: item }));
+      return { ...previous, clusters: next, trash: [...entries, ...previous.trash] };
+    });
   }
 
-  function updateProject(next: ScriptProject) {
-    setState((previous) => ({ ...previous, projects: previous.projects.map((project) => project.id === next.id ? next : project) }));
+  function restoreLocalTrash(entry: LocalTrashEntry) {
+    setState((previous) => {
+      const trash = previous.trash.filter((item) => !(item.kind === entry.kind && item.id === entry.id));
+      if (entry.kind === 'material') {
+        if (previous.materials.some((item) => item.id === entry.id)) return { ...previous, trash };
+        return { ...previous, materials: [entry.data, ...previous.materials], trash };
+      }
+      if (previous.clusters.some((item) => item.id === entry.id)) return { ...previous, trash };
+      return { ...previous, clusters: [entry.data, ...previous.clusters], trash };
+    });
   }
 
-  function saveTemplate(next: Template) {
-    setState((previous) => ({
-      ...previous,
-      templates: previous.templates.some((item) => item.id === next.id)
-        ? previous.templates.map((item) => item.id === next.id ? next : item)
-        : [...previous.templates, next],
-    }));
+  function purgeLocalTrash(entry: LocalTrashEntry) {
+    setState((previous) => ({ ...previous, trash: previous.trash.filter((item) => !(item.kind === entry.kind && item.id === entry.id)) }));
+  }
+
+  function clearLocalTrash() {
+    setState((previous) => ({ ...previous, trash: [] }));
   }
 
 
-  function openProject(project: ScriptProject) {
-    setState((previous) => ({ ...previous, activeProjectId: project.id }));
-    setPage('editor');
+  function openMethods(tab: MethodTab = 'cards') {
+    setMethodTab(tab);
+    setPage('methods');
   }
 
-  // 热词没有已发布样本时，先建一个空话题，后续再把素材/作品关联进来
+  function openItem(id: number) {
+    setAnalysisItemId(id);
+    setPage('analysis');
+  }
 
-  function submitIntent(value?: string) {
-    const text = (value ?? intent).trim();
-    if (!text) return;
-    setIntent(text);
-    setSubmittedIntent(text);
-    setSearchOpen(false);
-    setPage('today');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  /** 拍摄日历：给真实脚本排期 / 改状态 / 取消 */
+  function updateSchedule(id: string, patch: ScriptSchedule | null) {
+    setState((previous) => {
+      const schedules = { ...(previous.schedules ?? {}) };
+      if (patch) schedules[id] = patch;
+      else delete schedules[id];
+      return { ...previous, schedules };
+    });
+  }
+
+  function openScript(id: string) {
+    setScriptId(id);
+    setPage('drafts');
   }
 
   if (!ready) {
@@ -180,144 +160,118 @@ export default function App() {
   }
 
   const darkMode = resolvedTheme === 'dark';
-  const headerDark = page === 'today' && darkMode;
-  const navClass = (active: boolean) => `shrink-0 rounded-md px-2.5 py-1.5 text-[12.5px] transition ${active ? (headerDark ? 'bg-white/10 font-medium text-white' : 'bg-brand/10 font-medium text-brand') : headerDark ? 'text-white/60 hover:bg-white/10 hover:text-white' : 'text-muted hover:bg-[#f2f4f7] hover:text-ink'}`;
-  const taskClass = (active: boolean) => `inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1.5 text-[12.5px] ${active ? 'font-medium text-brand' : headerDark ? 'text-white/60 hover:bg-white/10 hover:text-white' : 'text-muted hover:bg-[#f2f4f7] hover:text-ink'}`;
+  const pageDark = page === 'today' && darkMode;
+  const navClass = (active: boolean) => `flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] transition ${active ? (pageDark ? 'bg-white/10 font-medium text-white' : 'bg-brand/10 font-medium text-brand') : pageDark ? 'text-white/60 hover:bg-white/10 hover:text-white' : 'text-muted hover:bg-[#f2f4f7] hover:text-ink'}`;
+  const navLabelClass = navCollapsed ? 'hidden' : 'hidden lg:inline';
+  type NavEntry = { key: string; icon: string; label: string; go: () => void; active: boolean; badge?: number };
+  const mainNav: NavEntry[] = [
+    { key: 'today', icon: '⌂', label: '创作首页', go: () => setPage('today'), active: page === 'today' },
+    { key: 'works', icon: '▤', label: '内容资产', go: () => { setWorksTab('cards'); setPage('works'); }, active: page === 'works' },
+    { key: 'analysis', icon: '◎', label: '视频拆解', go: () => { setAnalysisItemId(null); setAnalysisQuery(null); setPage('analysis'); }, active: page === 'analysis' },
+    { key: 'methods', icon: '✎', label: '方法工作台', go: () => openMethods(methodTab), active: page === 'methods' },
+    { key: 'collection', icon: '⤓', label: '抓取管理', go: () => setPage('collection'), active: page === 'collection' },
+  ];
+  const toolNav: NavEntry[] = [
+    { key: 'drafts', icon: '▦', label: '脚本库', go: () => { setScriptId(null); setPage('drafts'); }, active: page === 'drafts' || page === 'editor' },
+    { key: 'calendar', icon: '▣', label: '拍摄日历', go: () => setPage('calendar'), active: page === 'calendar', badge: scheduledCount },
+    { key: 'studio', icon: '✦', label: '创作画布', go: () => setPage('studio'), active: page === 'studio' },
+    { key: 'settings', icon: '⚙', label: '设置', go: () => { setSettingsTab('account'); setPage('settings'); }, active: page === 'settings' },
+  ];
 
   return (
-    <div className={`min-h-screen ${headerDark ? 'bg-[#10141b]' : 'bg-[#f7f8fa]'}`}>
-      <header className={`sticky top-0 z-40 border-b ${headerDark ? (scrolled ? 'border-transparent bg-[#10141b]/95' : 'border-transparent bg-gradient-to-b from-[#10141b]/95 via-[#10141b]/70 to-transparent') : 'border-line bg-white/95'}`}>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-2 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(320px,460px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(320px,520px)_minmax(0,1fr)] xl:px-8">
-          <div className="flex min-w-0 items-center gap-2">
-            <button type="button" onClick={() => setPage('today')} className="flex shrink-0 items-center gap-2" aria-label="回到创作首页">
-              <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-brand text-[16px] font-bold text-white">✦</span>
-              <span className={`hidden text-[15px] font-semibold tracking-wide sm:block ${headerDark ? 'text-white' : 'text-ink'}`}>内容中台</span>
+    <div className={`flex min-h-screen ${pageDark ? 'bg-[#10141b]' : 'bg-[#f7f8fa]'}`}>
+      {/* 左侧纵向导航：可在「图标模式 / 完整」之间收起展开 */}
+      <aside className={`sticky top-0 z-50 flex h-screen shrink-0 flex-col border-r ${navCollapsed ? 'w-[60px]' : 'w-[60px] lg:w-[204px]'} ${pageDark ? 'border-white/10 bg-[#0d1117]' : 'border-line bg-white'}`}>
+        <div className="flex items-center px-2.5 py-3">
+          <button type="button" onClick={() => setPage('today')} className="flex min-w-0 items-center gap-2" aria-label="回到创作首页">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-brand text-[16px] font-bold text-white">✦</span>
+            <span className={`truncate text-[14px] font-semibold tracking-wide ${navLabelClass} ${pageDark ? 'text-white' : 'text-ink'}`}>内容中台</span>
+          </button>
+        </div>
+
+        <nav aria-label="主导航" className="flex-1 space-y-0.5 overflow-y-auto px-2">
+          {mainNav.map((item) => (
+            <button key={item.key} type="button" title={item.label} onClick={item.go} className={navClass(item.active)}>
+              <span className="w-4 shrink-0 text-center text-[14px]">{item.icon}</span>
+              <span className={`truncate ${navLabelClass}`}>{item.label}</span>
             </button>
+          ))}
 
-            <nav aria-label="主导航" className="flex shrink-0 items-center gap-0.5 overflow-x-auto py-0.5">
-              <button type="button" className={navClass(page === 'today')} onClick={() => setPage('today')}>创作首页</button>
-              <button type="button" className={navClass(page === 'works')} onClick={() => { setWorksTab('cards'); setPage('works'); }}>内容资产</button>
-              <button type="button" className={navClass(page === 'analysis')} onClick={() => setPage('analysis')}>视频拆解</button>
-              <button type="button" className={navClass(page === 'methods')} onClick={() => setPage('methods')}>方法库</button>
-              <button type="button" className={navClass(page === 'generate')} onClick={() => setPage('generate')}>按方法生成</button>
-              <button type="button" className={navClass(page === 'collection')} onClick={() => setPage('collection')}>抓取管理</button>
-              <button type="button" className={navClass(page === 'settings' && (settingsTab === 'preferences' || settingsTab === 'templates'))} onClick={() => { setSettingsTab('preferences'); setPage('settings'); }}>创作配置</button>
-            </nav>
-          </div>
+          <div className={`my-2 border-t ${pageDark ? 'border-white/10' : 'border-line'}`} />
 
-          <form
-            onSubmit={(event) => { event.preventDefault(); submitIntent(); }}
-            className="order-last flex w-full min-w-0 items-center gap-1.5 lg:order-none lg:w-full"
-          >
-            <div className={`hidden shrink-0 items-center rounded-full border p-0.5 text-[11px] lg:flex ${headerDark ? 'border-white/10 bg-white/5' : 'border-line bg-white'}`}>
-              {contentFormats.map((format) => (
-                <button key={format} type="button" onClick={() => setContentFormat(format)} className={`rounded-full px-2 py-1 ${contentFormat === format ? (headerDark ? 'bg-white/15 font-medium text-white' : 'bg-brand/10 font-medium text-brand') : headerDark ? 'text-white/55 hover:text-white' : 'text-muted hover:text-ink'}`}>{format}</button>
-              ))}
-            </div>
-            <div className="relative min-w-0 flex-1">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[14px] text-muted" aria-hidden="true">⌕</span>
-              <input
-                value={intent}
-                onChange={(event) => setIntent(event.target.value)}
-                onFocus={() => setSearchOpen(true)}
-                onBlur={() => window.setTimeout(() => setSearchOpen(false), 140)}
-                onKeyDown={(event) => { if (event.key === 'Escape') setSearchOpen(false); }}
-                className={`h-9 w-full rounded-full border pl-8 pr-3 text-[12.5px] outline-none transition ${headerDark ? 'border-white/10 bg-white/5 text-white placeholder:text-white/35 focus:border-white/25 focus:bg-white/10 focus:ring-2 focus:ring-white/10' : 'border-line bg-[#f7f8fa] text-ink focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15'}`}
-                placeholder="一句话说清你想做什么，例如：AI 会议纪要工具实测"
-                aria-label="一句话创作入口"
-              />
-              {searchOpen && (
-                <div className={`absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border p-1.5 shadow-lg ${headerDark ? 'border-white/10 bg-[#171d26] text-white' : 'border-line bg-white text-ink'}`}>
-                  <div className={`px-2 py-1 text-[10px] ${headerDark ? 'text-white/45' : 'text-muted'}`}>猜你想搜</div>
-                  {searchSuggestions.map((suggestion) => (
-                    <button
-                      key={suggestion}
-                      type="button"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => submitIntent(suggestion)}
-                      className={`block w-full truncate rounded-lg px-2 py-1.5 text-left text-[12px] transition ${headerDark ? 'text-white/80 hover:bg-white/10 hover:text-white' : 'text-ink hover:bg-[#f2f4f7]'}`}
-                    >
-                      {suggestion}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <button type="submit" className="btn-primary h-9 shrink-0 rounded-full px-3.5 text-[12px]">生成选题</button>
-          </form>
+          {toolNav.map((item) => (
+            <button key={item.key} type="button" title={item.label} onClick={item.go} className={navClass(item.active)}>
+              <span className="w-4 shrink-0 text-center text-[14px]">{item.icon}</span>
+              <span className={`truncate ${navLabelClass}`}>{item.label}</span>
+              {item.badge ? (
+                <span className={`ml-auto rounded-full px-1.5 text-[10px] ${navLabelClass} ${pageDark ? 'bg-white/10 text-white/60' : 'bg-[#f2f4f7] text-muted'}`}>{item.badge}</span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
 
-          <div className={`flex shrink-0 items-center justify-end gap-0.5 lg:pl-3 xl:pl-6`}>
-            <span className="hidden w-6 shrink-0 xl:block" aria-hidden="true" />
+        <div className="space-y-1.5 px-2 pb-2">
+          <button type="button" title="回收站" onClick={() => setPage('trash')} className={navClass(page === 'trash')}>
+            <span className="w-4 shrink-0 text-center text-[14px]">♲</span>
+            <span className={`truncate ${navLabelClass}`}>回收站</span>
+          </button>
+
+          <div className={`flex items-center gap-1 border-t pt-2 ${pageDark ? 'border-white/10' : 'border-line'}`}>
+            <button
+              type="button"
+              onClick={() => setNavCollapsed((value) => !value)}
+              title={navCollapsed ? '展开导航' : '收起导航'}
+              className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1.5 text-[11.5px] ${pageDark ? 'text-white/45 hover:bg-white/10 hover:text-white' : 'text-muted hover:bg-[#f2f4f7] hover:text-ink'}`}
+            >
+              <span className="w-4 shrink-0 text-center text-[12px]">{navCollapsed ? '»' : '«'}</span>
+              <span className={`truncate ${navLabelClass}`}>收起导航</span>
+            </button>
             <span
               title={backend === 'file' ? '更改已自动保存到本地文件' : '本地服务未连接，数据暂存浏览器'}
               aria-label={backend === 'file' ? '数据已自动保存' : '数据暂存浏览器'}
-              className={`hidden h-2 w-2 shrink-0 rounded-full xl:inline-block ${backend === 'file' ? 'bg-emerald-500' : 'bg-amber-500'}`}
+              className={`h-2 w-2 shrink-0 rounded-full ${backend === 'file' ? 'bg-emerald-500' : 'bg-amber-500'}`}
             />
-            <button type="button" title="脚本库" className={taskClass(page === 'drafts' || page === 'editor')} onClick={() => setPage('drafts')}>
-              <span>▤</span><span className="hidden 2xl:inline">我的草稿</span><span className={`rounded-full px-1.5 text-[10px] ${headerDark ? 'bg-white/10 text-white/70' : 'bg-brand/10 text-brand'}`}>{state.projects.length}</span>
-            </button>
-            <button type="button" title="拍摄日历" className={taskClass(page === 'calendar')} onClick={() => setPage('calendar')}>
-              <span>▣</span><span className="hidden 2xl:inline">拍摄日历</span><span className={`rounded-full px-1.5 text-[10px] ${headerDark ? 'bg-white/10 text-white/60' : 'bg-[#f2f4f7] text-muted'}`}>{scheduledCount}</span>
-            </button>
-            <button type="button" title="设置" className={taskClass(page === 'settings' && settingsTab !== 'preferences' && settingsTab !== 'templates')} onClick={() => { setSettingsTab('account'); setPage('settings'); }}>
-              <span>⚙</span><span className="hidden 2xl:inline">设置</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPage('studio')}
-              className={`ml-1 inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] font-medium text-white shadow-sm transition hover:brightness-105 ${page === 'studio' ? 'ring-2 ring-brand/30' : ''}`}
-              style={{ backgroundImage: 'linear-gradient(90deg, rgb(var(--brand)), rgb(var(--brand-soft)))' }}
-              title="打开创作中台画布"
-            >
-              <span className="text-[15px]">✦</span><span className="hidden sm:inline">创作中台</span>
-            </button>
           </div>
         </div>
-      </header>
+      </aside>
 
-      <main className={`min-h-[calc(100vh-58px)] px-4 pb-12 ${page === 'today' ? 'pt-0' : 'pt-6'} sm:px-6 xl:px-8 ${page === 'today' ? 'bg-[#10141b] text-white' : 'bg-[#f7f8fa] text-ink'}`}>
+      <div className="flex min-w-0 flex-1 flex-col">
+      <main className={`flex-1 px-4 pb-12 ${page === 'today' ? 'pt-0' : 'pt-6'} sm:px-6 xl:px-8 ${page === 'today' ? (darkMode ? 'bg-[#10141b] text-white' : 'bg-[#f7f8fa] text-ink') : 'bg-[#f7f8fa] text-ink'}`}>
         {page === 'today' && (
           <Home
-            onGoAnalysis={() => setPage('analysis')}
-            onGoMethods={() => setPage('methods')}
-            onGoGenerate={() => setPage('generate')}
+            onGoAnalysis={() => { setAnalysisItemId(null); setAnalysisQuery(null); setPage('analysis'); }}
+            onGoGenerate={() => openMethods('generate')}
             onGoScripts={() => setPage('drafts')}
             onGoCollection={() => setPage('collection')}
-            onOpenItem={() => setPage('analysis')}
-            onGenerateTopic={(topic) => { setPendingTopic(topic); setPage('generate'); }}
+            onOpenItem={openItem}
+            onGenerateTopic={(topic) => { setPendingTopic(topic); openMethods('generate'); }}
+            onFindSimilar={(query) => { setAnalysisItemId(null); setAnalysisQuery({ q: query, at: Date.now() }); setPage('analysis'); }}
+            onGoSettings={() => { setSettingsTab('ai'); setPage('settings'); }}
           />
         )}
         {page === 'works' && (
           <Works
             tab={worksTab}
             onTabChange={setWorksTab}
-            focus={worksFocus}
-            cards={state.workCards}
             materials={state.materials}
             clusters={state.clusters}
-            templates={state.templates}
-            onCardsChange={(next) => setState((previous) => ({ ...previous, workCards: next }))}
-            onMaterialsChange={(next) => setState((previous) => ({ ...previous, materials: next }))}
-            onClustersChange={(next) => setState((previous) => ({ ...previous, clusters: next }))}
-            onAdopt={adoptWork}
+            onMaterialsChange={removeMaterials}
+            onClustersChange={removeClusters}
+            onOpenItem={openItem}
+            onWriteWith={(topic) => { setPendingTopic(topic); openMethods('generate'); }}
           />
         )}
-        {page === 'drafts' && <ScriptLibrary />}
-        {page === 'editor' && activeProject && activeTemplate && (
-          <Editor key={activeProject.id} project={activeProject} template={activeTemplate} profile={state.profile} onChange={updateProject} onBack={() => setPage('drafts')} />
-        )}
-        {page === 'calendar' && <Calendar projects={state.projects} templates={state.templates} weekPlans={state.weekPlans ?? {}} onOpen={openProject} onChange={updateProject} onWeekPlanChange={(weekKey, value) => setState((previous) => ({ ...previous, weekPlans: { ...(previous.weekPlans ?? {}), [weekKey]: value } }))} />}
-        {page === 'analysis' && <Analysis onCreateTemplate={saveTemplate} />}
-        {page === 'methods' && <MethodLibrary />}
-        {page === 'generate' && <Generator initialTopic={pendingTopic} />}
+        {page === 'drafts' && <ScriptLibrary initialId={scriptId} onGenerateAgain={(topic) => { setPendingTopic(topic); openMethods('generate'); }} />}
+        {page === 'calendar' && <Calendar schedules={state.schedules ?? {}} onSchedule={updateSchedule} onOpenScript={openScript} weekPlans={state.weekPlans ?? {}} onWeekPlanChange={(weekKey, value) => setState((previous) => ({ ...previous, weekPlans: { ...(previous.weekPlans ?? {}), [weekKey]: value } }))} />}
+        {page === 'trash' && <Trash trash={state.trash} onRestore={restoreLocalTrash} onPurge={purgeLocalTrash} onClearLocal={clearLocalTrash} />}
+        {page === 'analysis' && <Analysis initialItemId={analysisItemId} initialQuery={analysisQuery} />}
+        {page === 'methods' && <MethodWorkbench tab={methodTab} onTabChange={setMethodTab} initialTopic={pendingTopic} clusters={state.clusters} materials={state.materials} profile={state.profile} />}
         {page === 'collection' && <Collection />}
-        {page === 'settings' && <Settings tab={settingsTab} onTabChange={setSettingsTab} account={state.account} profile={state.profile} templates={state.templates} projects={state.projects} themeMode={themeMode} accent={accent} onAccountChange={(account) => setState((previous) => ({ ...previous, account }))} onThemeModeChange={setThemeMode} onAccentChange={setAccent} onChange={(value) => setState((previous) => ({ ...previous, profile: value }))} onTemplateSave={saveTemplate} />}
+        {page === 'settings' && <Settings tab={settingsTab} onTabChange={setSettingsTab} account={state.account} profile={state.profile} themeMode={themeMode} accent={accent} onAccountChange={(account) => setState((previous) => ({ ...previous, account }))} onThemeModeChange={setThemeMode} onAccentChange={setAccent} onChange={(value) => setState((previous) => ({ ...previous, profile: value }))} />}
         {page === 'studio' && (
           <Studio
-            projects={state.projects}
+            schedules={state.schedules ?? {}}
             clusters={state.clusters}
-            templates={state.templates}
-            activeProjectId={state.activeProjectId}
             canvasPositions={state.canvasPositions ?? {}}
             canvasEdges={state.canvasEdges ?? []}
             onCanvasLayout={(patch) => setState((previous) => ({
@@ -325,12 +279,14 @@ export default function App() {
               canvasPositions: patch.positions ?? previous.canvasPositions ?? {},
               canvasEdges: patch.edges ?? previous.canvasEdges ?? [],
             }))}
-            onOpenProject={openProject}
+            onOpenScript={openScript}
             onOpenTopics={() => { setWorksTab('topics'); setPage('works'); }}
+            onOpenCalendar={() => setPage('calendar')}
             onGoCreate={() => setPage('today')}
           />
         )}
       </main>
+      </div>
     </div>
   );
 }

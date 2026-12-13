@@ -50,7 +50,7 @@ const STATUS_TONE: Record<string, string> = {
   单样本观察: 'border-line bg-[#f4f6f9] text-muted',
 };
 
-export function MethodLibrary() {
+export function MethodLibrary({ embedded = false }: { embedded?: boolean } = {}) {
   const [data, setData] = useState<Payload | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -112,16 +112,18 @@ export function MethodLibrary() {
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="section-heading">方法库</h1>
-          <p className="mt-1 text-[12.5px] text-muted">
-            从{reportCountText(data?.sourceReports)}归纳出可复用的方法。
-            同一结构特征的多条视频归到一张卡，样本越多检验等级越高。
-          </p>
-        </div>
+      <div className={embedded ? 'flex flex-wrap items-center justify-end gap-2' : 'flex flex-wrap items-end justify-between gap-3'}>
+        {!embedded && (
+          <div>
+            <h1 className="section-heading">方法库</h1>
+            <p className="mt-1 text-[12.5px] text-muted">
+              从{reportCountText(data?.sourceReports)}归纳出可复用的方法。
+              同一结构特征的多条视频归到一张卡，样本越多检验等级越高。
+            </p>
+          </div>
+        )}
         <div className="flex items-center gap-2">
-          <label className="flex items-center gap-1.5 text-[12px] text-muted">
+          <label className="flex h-8 items-center gap-1.5 text-[12px] text-muted">
             <input type="checkbox" checked={onlyMulti} onChange={(e) => setOnlyMulti(e.target.checked)} />
             只看多样本
           </label>

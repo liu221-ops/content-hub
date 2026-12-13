@@ -617,6 +617,15 @@ export function setItemCache(id: number, cacheState: string, mediaPath: string |
   getDb().prepare('UPDATE content_item SET cache_state = ?, media_path = ? WHERE id = ?').run(cacheState, mediaPath, id);
 }
 
+// 下载队列只存在内存里：进程重启时正在下到一半的作品会永远停在 downloading，
+// 既不重试也不会再入队。启动时把它们复位成 none，交给补下载逻辑重新排队。
+export function resetStaleDownloads(): number {
+  const info = getDb()
+    .prepare("UPDATE content_item SET cache_state = 'none', media_path = NULL WHERE cache_state = 'downloading'")
+    .run();
+  return Number(info.changes ?? 0);
+}
+
 export interface CachedItemRef {
   id: number;
   media_path: string;

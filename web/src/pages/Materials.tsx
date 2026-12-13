@@ -230,7 +230,7 @@ export function Materials({ materials, onChange }: Props) {
   }
 
   function remove(material: Material) {
-    if (!window.confirm(`删除素材「${material.title || material.url}」？`)) return;
+    if (!window.confirm(`删除素材「${material.title || material.url}」？会移到回收站，可在「回收站」里恢复。`)) return;
     onChange(materials.filter((m) => m.id !== material.id));
     if (editingId === material.id) reset();
   }

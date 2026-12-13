@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { AccountProfile, Profile, ScriptProject } from '../data/entities';
-import type { FieldType, Template, TemplateField } from '../types';
+import type { AccountProfile, Profile } from '../data/entities';
 import { FACTOR_META } from '../lib/score';
 import { HubSettings } from '../components/HubSettings';
-import { templateGuides, workShowcase } from '../data/mock';
-import { works } from '../data/works';
+import { getAiStatus, testAi } from '../lib/hub';
 import { accentOptions, themeOptions } from '../lib/theme';
 import type { AccentKey, ThemeMode } from '../lib/theme';
 
@@ -13,25 +11,15 @@ type SettingsProps = {
   onTabChange: (tab: SettingsTab) => void;
   account: AccountProfile;
   profile: Profile;
-  templates: Template[];
-  projects: ScriptProject[];
   themeMode: ThemeMode;
   accent: AccentKey;
   onAccountChange: (account: AccountProfile) => void;
   onThemeModeChange: (mode: ThemeMode) => void;
   onAccentChange: (accent: AccentKey) => void;
   onChange: (value: Profile) => void;
-  onTemplateSave: (template: Template) => void;
 };
 
-export type SettingsTab = 'account' | 'preferences' | 'templates' | 'appearance' | 'ai' | 'advanced';
-
-type AiConfig = {
-  provider: 'OpenAI 兼容' | 'Anthropic' | '自定义';
-  baseUrl: string;
-  model: string;
-  apiKey: string;
-};
+export type SettingsTab = 'account' | 'preferences' | 'appearance' | 'ai' | 'advanced';
 
 type McpEntry = {
   id: string;
@@ -41,10 +29,7 @@ type McpEntry = {
   enabled: boolean;
 };
 
-const AI_CONFIG_KEY = 'contenthub.ai.config';
 const AI_MCP_KEY = 'contenthub.ai.mcp';
-
-const defaultAiConfig: AiConfig = { provider: 'OpenAI 兼容', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', apiKey: '' };
 
 const defaultMcpServers: McpEntry[] = [
   { id: 'mcp-content-hub', name: 'content-hub', transport: 'stdio', target: 'node ./mcp/content-hub.mjs', enabled: false },
@@ -61,6 +46,7 @@ function readStored<T>(key: string, fallback: T): T {
 
 const settingsTabs: { key: SettingsTab; label: string; desc: string; icon: string }[] = [
   { key: 'account', label: '账号资料', desc: '昵称、简介、平台', icon: '◉' },
+  { key: 'preferences', label: '账号与偏好', desc: '定位、选题、打分权重', icon: '☰' },
   { key: 'appearance', label: '外观与通用', desc: '主题、强调色', icon: '◐' },
   { key: 'ai', label: 'AI 接入', desc: '模型、MCP、接入指南', icon: '✦' },
   { key: 'advanced', label: '通知与安全', desc: '基础框架预留', icon: '⚙' },
@@ -68,102 +54,44 @@ const settingsTabs: { key: SettingsTab; label: string; desc: string; icon: strin
 
 const platformOptions = ['抖音', '小红书', 'B站', '公众号', '网页'];
 
-const fieldTypes: { value: FieldType; label: string }[] = [
-  { value: 'text', label: '单行' },
-  { value: 'textarea', label: '多行' },
-  { value: 'list', label: '列表' },
-];
-
-function newTemplate(): Template {
-  return {
-    id: `custom_${Date.now().toString(36)}`,
-    name: '',
-    desc: '',
-    platforms: ['抖音'],
-    fields: [
-      { key: 'hook', label: '开头钩子', type: 'text', required: true },
-      { key: 'body', label: '主体内容', type: 'textarea', required: true },
-      { key: 'cta', label: '结尾动作', type: 'text', required: true },
-    ],
-  };
-}
-
-function TemplateEditorDialog({ template, isNew, onClose, onSave }: { template: Template; isNew: boolean; onClose: () => void; onSave: (template: Template) => void }) {
-  const [draft, setDraft] = useState<Template>(() => ({ ...template, fields: template.fields.map((field) => ({ ...field })) }));
-  const [platformsText, setPlatformsText] = useState(template.platforms.join('、'));
-  const [error, setError] = useState('');
-
-  function updateField(index: number, patch: Partial<TemplateField>) {
-    setDraft((current) => ({ ...current, fields: current.fields.map((field, i) => i === index ? { ...field, ...patch } : field) }));
-  }
-
-  function addField() {
-    const key = `field_${draft.fields.length + 1}_${Date.now().toString(36).slice(-4)}`;
-    setDraft((current) => ({ ...current, fields: [...current.fields, { key, label: '', type: 'text' }] }));
-  }
-
-  function submit() {
-    const name = draft.name.trim();
-    if (!name) { setError('请填写模板名称'); return; }
-    const platforms = platformsText.split(/[、,，/\s]+/).map((item) => item.trim()).filter(Boolean);
-    const fields = draft.fields
-      .filter((field) => field.label.trim())
-      .map((field) => ({ ...field, label: field.label.trim(), hint: field.hint?.trim() || undefined }));
-    if (fields.length === 0) { setError('至少保留一个字段'); return; }
-    onSave({ ...draft, name, desc: draft.desc.trim(), platforms: platforms.length ? platforms : ['抖音'], fields });
-  }
-
-  return <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 px-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div role="dialog" aria-modal="true" aria-labelledby="template-editor-title" className="max-h-[86vh] w-full max-w-[620px] overflow-y-auto rounded-md border border-line bg-white p-5 text-ink">
-      <div className="flex items-start justify-between gap-3">
-        <div><h2 id="template-editor-title" className="text-[16px] font-semibold">{isNew ? '新建模板' : '编辑模板'}</h2><p className="mt-1 text-[12px] text-muted">字段决定编辑器里的输入项与导出结构，按段落顺序排列。</p></div>
-        <button className="text-xl leading-none text-muted" onClick={onClose} aria-label="关闭模板编辑">×</button>
-      </div>
-
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="text-[12px] text-muted">模板名称
-          <input className="input mt-1 h-9 w-full text-[13px] text-ink" value={draft.name} placeholder="例如：痛点三连问" onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
-        </label>
-        <label className="text-[12px] text-muted">适用平台（用、分隔）
-          <input className="input mt-1 h-9 w-full text-[13px] text-ink" value={platformsText} placeholder="抖音、小红书" onChange={(event) => setPlatformsText(event.target.value)} />
-        </label>
-      </div>
-      <label className="mt-3 block text-[12px] text-muted">结构说明
-        <textarea className="input mt-1 min-h-[64px] w-full resize-y py-2 text-[13px] text-ink" value={draft.desc} placeholder="一句话说明这条模板的段落逻辑和适用场景" onChange={(event) => setDraft({ ...draft, desc: event.target.value })} />
-      </label>
-
-      <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
-        <span className="text-[12px] font-medium">字段 <span className="num ml-1 text-[11px] font-normal text-muted">{draft.fields.length}</span></span>
-        <button className="btn-secondary h-7 px-2 text-[11px]" onClick={addField}>+ 添加字段</button>
-      </div>
-      <div className="mt-2 space-y-2">
-        {draft.fields.map((field, index) => <div key={field.key} className="rounded-md border border-line bg-[#fafafa] p-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="num w-5 shrink-0 text-[11px] text-muted">{String(index + 1).padStart(2, '0')}</span>
-            <input className="input h-8 min-w-[120px] flex-1 text-[12px] text-ink" value={field.label} placeholder="字段名称，如：开头钩子" onChange={(event) => updateField(index, { label: event.target.value })} aria-label={`字段 ${index + 1} 名称`} />
-            <select className="input h-8 w-[76px] text-[12px] text-ink" value={field.type} onChange={(event) => updateField(index, { type: event.target.value as FieldType })} aria-label={`字段 ${index + 1} 类型`}>{fieldTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select>
-            <button className="text-[12px] text-muted hover:text-red-600" onClick={() => setDraft({ ...draft, fields: draft.fields.filter((_, i) => i !== index) })} disabled={draft.fields.length <= 1} aria-label={`删除字段 ${index + 1}`}>删除</button>
-          </div>
-          <input className="input mt-2 h-8 w-full text-[12px] text-ink" value={field.hint ?? ''} placeholder="填写提示（可选），如：不超过 12 字" onChange={(event) => updateField(index, { hint: event.target.value })} aria-label={`字段 ${index + 1} 提示`} />
-        </div>)}
-      </div>
-
-      {error && <p className="mt-3 text-[12px] text-red-600" role="alert">{error}</p>}
-      <div className="mt-5 flex justify-end gap-2"><button className="btn-secondary" onClick={onClose}>取消</button><button className="btn-primary" onClick={submit}>保存模板</button></div>
-    </div>
-  </div>;
-}
-
-export function Settings({ tab, onTabChange, account, profile, templates, projects, themeMode, accent, onAccountChange, onThemeModeChange, onAccentChange, onChange, onTemplateSave }: SettingsProps) {
+export function Settings({ tab, onTabChange, account, profile, themeMode, accent, onAccountChange, onThemeModeChange, onAccentChange, onChange }: SettingsProps) {
   const [tag, setTag] = useState('');
-  const [editing, setEditing] = useState<{ template: Template; isNew: boolean } | null>(null);
   const activeTab = tab;
   const setActiveTab = onTabChange;
-  const [aiConfig, setAiConfig] = useState<AiConfig>(() => ({ ...defaultAiConfig, ...readStored<Partial<AiConfig>>(AI_CONFIG_KEY, {}) }));
   const [mcpServers, setMcpServers] = useState<McpEntry[]>(() => readStored(AI_MCP_KEY, defaultMcpServers));
   const [aiNotice, setAiNotice] = useState('');
+  const [aiStatus, setAiStatus] = useState<{ configured: boolean; model?: string; baseUrl?: string } | null>(null);
+  const [aiTesting, setAiTesting] = useState(false);
+  const [aiTestMsg, setAiTestMsg] = useState('');
+  const [aiTestOk, setAiTestOk] = useState<boolean | null>(null);
   const [density, setDensity] = useState<'comfortable' | 'compact'>(() => window.localStorage.getItem('contenthub.ui.density') === 'compact' ? 'compact' : 'comfortable');
   const [reduceMotion, setReduceMotion] = useState(() => window.localStorage.getItem('contenthub.ui.motion') === 'reduce');
+
+  // AI 接入页：显示当前真正在用的模型（读服务端 llm.json，不在前端存密钥）
+  useEffect(() => {
+    if (activeTab !== 'ai') return;
+    let alive = true;
+    getAiStatus()
+      .then((s) => { if (alive) setAiStatus(s); })
+      .catch(() => { if (alive) setAiStatus(null); });
+    return () => { alive = false; };
+  }, [activeTab]);
+
+  const runAiTest = async () => {
+    setAiTesting(true);
+    setAiTestMsg('');
+    setAiTestOk(null);
+    try {
+      const r = await testAi();
+      setAiTestOk(r.ok);
+      setAiTestMsg(r.ok ? `连接正常 · ${r.ms ?? 0}ms · 模型回复「${r.reply ?? ''}」` : `不通：${r.error ?? '未知原因'}`);
+    } catch (e) {
+      setAiTestOk(false);
+      setAiTestMsg(e instanceof Error ? `请求失败：${e.message}` : '请求失败');
+    } finally {
+      setAiTesting(false);
+    }
+  };
 
   useEffect(() => {
     document.documentElement.dataset.density = density;
@@ -179,11 +107,10 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
     onAccountChange({ ...account, ...patch });
   }
 
-  function saveAiSettings() {
+  function saveMcpSettings() {
     try {
-      window.localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(aiConfig));
       window.localStorage.setItem(AI_MCP_KEY, JSON.stringify(mcpServers));
-      setAiNotice('已保存到本地浏览器；服务端接入后会自动同步。');
+      setAiNotice('MCP 配置已保存到本地浏览器。');
     } catch {
       setAiNotice('保存失败：浏览器禁用了本地存储。');
     }
@@ -221,58 +148,37 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
     setTag('');
   }
 
-  function usageOf(templateId: string) {
-    const used = projects.filter((project) => project.templateId === templateId);
-    return {
-      total: used.length,
-      draft: used.filter((project) => project.status === 'draft').length,
-      scheduled: used.filter((project) => project.status === 'scheduled').length,
-      shot: used.filter((project) => project.status === 'shot').length,
-    };
-  }
-
-  // 命中率只统计非演示、非商单作品，明确/存疑商单都不计入
-  function hitRateOf(templateId: string) {
-    const samples = works.filter((work) => work.templateId === templateId && !work.demo && work.sponsored === 'no');
-    const hits = samples.filter((work) => (workShowcase[work.id]?.heat ?? 0) >= 80).length;
-    return { samples: samples.length, hits };
-  }
-
   const totalWeight = FACTOR_META.reduce((sum, item) => sum + (profile.weights[item.key] ?? 0), 0);
 
-  const aiHttpSnippet = `const res = await fetch('http://localhost:8787/api/ai/chat', {\n  method: 'POST',\n  headers: { Authorization: 'Bearer $CONTENT_HUB_TOKEN', 'Content-Type': 'application/json' },\n  body: JSON.stringify({ model: '${aiConfig.model || 'your-model'}', messages: [{ role: 'user', content: '帮我评估今天的热词' }] }),\n});`;
+  const aiHttpSnippet = `// 一句话 → 选题 / 相似爆款检索词 / 目标账号方向
+const res = await fetch('http://localhost:8787/api/ai/suggest', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ intent: '想做一条 AI 会议纪要工具实测', hotWords: [] }),
+});
+const plan = await res.json();
+// plan.topics[{title,angle}] / plan.keywords[] / plan.similarQuery / plan.accountHint
+// 当前模型：${aiStatus?.model ?? '（未配置）'}`;
 
   const aiMcpSnippet = `{\n  "mcpServers": {\n    "content-hub": {\n      "command": "node",\n      "args": ["./mcp/content-hub.mjs"],\n      "env": { "CONTENT_HUB_API": "http://localhost:8787" }\n    }\n  }\n}`;
 
-  const standalone = activeTab === 'preferences' || activeTab === 'templates';
+  return <section className="mx-auto max-w-[1240px] space-y-3">
+    <nav aria-label="账号设置分区" className="flex flex-wrap justify-end gap-1">
+      {settingsTabs.map((tab) => (
+        <button
+          key={tab.key}
+          type="button"
+          title={tab.desc}
+          onClick={() => setActiveTab(tab.key)}
+          aria-current={activeTab === tab.key ? 'page' : undefined}
+          className={`shrink-0 rounded-md border px-2.5 py-1 text-[12px] transition ${activeTab === tab.key ? 'border-brand bg-brand/10 font-medium text-brand' : 'border-line bg-white text-muted hover:text-ink'}`}
+        >
+          <span className="mr-1 text-[12px]">{tab.icon}</span>{tab.label}
+        </button>
+      ))}
+    </nav>
 
-  return <section className="mx-auto max-w-[1240px]">
-    {standalone && (
-      <div className="mb-4 flex items-center">
-        <div className="flex overflow-hidden rounded-md border border-line text-[12px]">
-          <button type="button" onClick={() => setActiveTab('preferences')} className={`px-3 py-1.5 transition ${activeTab === 'preferences' ? 'bg-brand/10 font-medium text-brand' : 'text-muted hover:text-ink'}`}>账号与偏好</button>
-          <button type="button" onClick={() => setActiveTab('templates')} className={`border-l border-line px-3 py-1.5 transition ${activeTab === 'templates' ? 'bg-brand/10 font-medium text-brand' : 'text-muted hover:text-ink'}`}>结构模板</button>
-        </div>
-      </div>
-    )}
-
-    <div className={`grid items-start gap-5 ${standalone ? '' : 'lg:grid-cols-[184px_minmax(0,1fr)]'}`}>
-      {!standalone && <nav aria-label="账号设置分区" className="flex gap-1 overflow-x-auto lg:sticky lg:top-[68px] lg:flex-col">
-        {settingsTabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setActiveTab(tab.key)}
-            aria-current={activeTab === tab.key ? 'page' : undefined}
-            className={`shrink-0 rounded-md border px-3 py-2 text-left transition ${activeTab === tab.key ? 'border-line bg-white shadow-sm' : 'border-transparent text-muted hover:bg-white/60'}`}
-          >
-            <div className={`flex items-center gap-1.5 text-[12.5px] ${activeTab === tab.key ? 'font-medium text-ink' : ''}`}><span className="text-[13px]">{tab.icon}</span>{tab.label}</div>
-            <div className="mt-0.5 hidden text-[10px] text-muted lg:block">{tab.desc}</div>
-          </button>
-        ))}
-      </nav>}
-
-      <div className={standalone ? (activeTab === 'preferences' ? 'grid items-start gap-4 xl:grid-cols-2' : 'space-y-5') : 'min-w-0 space-y-5'}>
+    <div className="min-w-0 space-y-5">
         {activeTab === 'account' && (
           <div className="section-panel">
             <div className="mb-4 border-b border-line pb-3">
@@ -382,36 +288,37 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
             <HubSettings />
 
             <div className="section-panel">
-              <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
                 <div>
-                  <h2 className="section-heading">自定义 AI 模型（占位）</h2>
-                  <p className="mt-1 text-[12px] text-muted">上面是 crawler 里的真实模型配置；这里保留原有的本地占位表单，供热词预测等前端能力使用。</p>
+                  <h2 className="section-heading">AI 能力</h2>
+                  <p className="mt-1 text-[12px] text-muted">首页一句话入口的选题推荐、相似爆款检索词、目标账号方向，都走这里显示的模型；改模型在上一块「模型接入」。</p>
                 </div>
-                <span className="shrink-0 rounded-full border border-line bg-[#fafafa] px-2 py-0.5 text-[10px] text-muted">仅存浏览器</span>
+                {aiStatus?.configured ? (
+                  <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700">已接入</span>
+                ) : (
+                  <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-700">未配置</span>
+                )}
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-[12px] text-muted">提供方
-                  <select className="input mt-1 h-9 w-full text-[13px] text-ink" value={aiConfig.provider} onChange={(event) => { setAiConfig({ ...aiConfig, provider: event.target.value as AiConfig['provider'] }); setAiNotice(''); }}>
-                    <option>OpenAI 兼容</option>
-                    <option>Anthropic</option>
-                    <option>自定义</option>
-                  </select>
-                </label>
-                <label className="text-[12px] text-muted">模型名
-                  <input className="input mt-1 h-9 w-full text-[13px] text-ink" placeholder="例如 gpt-4o-mini" value={aiConfig.model} onChange={(event) => { setAiConfig({ ...aiConfig, model: event.target.value }); setAiNotice(''); }} />
-                </label>
-                <label className="text-[12px] text-muted sm:col-span-2">Base URL
-                  <input className="input mt-1 h-9 w-full text-[13px] text-ink" placeholder="https://api.openai.com/v1" value={aiConfig.baseUrl} onChange={(event) => { setAiConfig({ ...aiConfig, baseUrl: event.target.value }); setAiNotice(''); }} />
-                </label>
-                <label className="text-[12px] text-muted sm:col-span-2">API Key
-                  <input className="input mt-1 h-9 w-full text-[13px] text-ink" type="password" autoComplete="off" placeholder="sk-..." value={aiConfig.apiKey} onChange={(event) => { setAiConfig({ ...aiConfig, apiKey: event.target.value }); setAiNotice(''); }} />
-                </label>
-              </div>
-              <p className="mt-2 text-[11px] text-muted">密钥只保存在当前浏览器，不会上传；正式接入后改为服务端密钥管理。</p>
+              {aiStatus?.configured ? (
+                <p className="text-[12.5px] text-ink">
+                  当前模型：<span className="font-medium">{aiStatus.model}</span>
+                  <span className="ml-2 text-muted">{aiStatus.baseUrl}</span>
+                </p>
+              ) : (
+                <p className="text-[12.5px] text-amber-700">还没有可用模型。在上方「模型接入」填 Base URL / 模型名 / API Key，保存后这里会自动显示。</p>
+              )}
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button className="btn-primary" onClick={saveAiSettings}>保存接入配置</button>
-                <button className="btn-secondary" disabled title="后端接口尚未接入">测试连接</button>
-                {aiNotice && <span className="text-[11px] text-brand">{aiNotice}</span>}
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!aiStatus?.configured || aiTesting}
+                  onClick={() => void runAiTest()}
+                >
+                  {aiTesting ? '测试中…' : '测试连接'}
+                </button>
+                {aiTestMsg && (
+                  <span className={`text-[11.5px] ${aiTestOk ? 'text-emerald-700' : 'text-red-600'}`}>{aiTestMsg}</span>
+                )}
               </div>
             </div>
 
@@ -421,8 +328,12 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
                   <h2 className="section-heading">MCP 服务</h2>
                   <p className="mt-1 text-[12px] text-muted">给 Agent 注册本地或远程 MCP 服务；当前只保存配置，不做握手。</p>
                 </div>
-                <button className="btn-secondary h-7 shrink-0 px-2 text-[11px]" onClick={addMcpServer}>+ 添加 MCP</button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button className="btn-secondary h-7 px-2 text-[11px]" onClick={saveMcpSettings}>保存</button>
+                  <button className="btn-secondary h-7 px-2 text-[11px]" onClick={addMcpServer}>+ 添加 MCP</button>
+                </div>
               </div>
+              {aiNotice && <p className="mb-2 text-[11px] text-brand">{aiNotice}</p>}
               <div className="space-y-2">
                 {mcpServers.length === 0 && <div className="rounded-md border border-dashed border-line px-3 py-4 text-center text-[12px] text-muted">还没有 MCP 服务，点右上角添加。</div>}
                 {mcpServers.map((server) => (
@@ -445,7 +356,7 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
 
             <div className="section-panel">
               <h2 className="section-heading">Agent 接入指南</h2>
-              <p className="mt-1 text-[12px] text-muted">以下端点为占位，鉴权、流式响应和 MCP 服务端随后补上。</p>
+              <p className="mt-1 text-[12px] text-muted">已开放 /api/ai/suggest、/api/ai/test、/api/ai/status；MCP 握手与鉴权随后补上。</p>
               <div className="mt-4 space-y-4">
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -462,7 +373,7 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
                   <pre className="mt-1 overflow-x-auto rounded-md border border-line bg-[#0f141b] p-3 text-[11px] leading-5 text-[#d5deec]"><code>{aiMcpSnippet}</code></pre>
                 </div>
                 <div className="rounded-md border border-dashed border-line bg-[#fafafa] p-3 text-[11px] leading-5 text-muted">
-                  接入步骤：保存模型配置 → 在 Agent 侧填入 HTTP 地址或 MCP 配置 → 调用热词预测接口（占位）获取趋势与推荐指数。接口契约随后端一起确定。
+                  接入步骤：保存模型配置 → 在 Agent 侧填入 HTTP 地址或 MCP 配置 → 调用 /api/ai/suggest 传一句话，拿回选题、相似爆款检索词与目标账号方向。
                 </div>
               </div>
             </div>
@@ -471,7 +382,10 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
 
         {activeTab === 'preferences' && (
           <div className="section-panel">
-            <h2 className="section-heading mb-4 border-b border-line pb-3">账号定位</h2>
+            <h2 className="section-heading mb-1 border-b border-line pb-3">账号定位</h2>
+            <p className="mb-4 text-[11px] leading-5 text-muted">
+              这些字段会直接作为生成约束进入提示词：领域、受众、语气、禁忌词、单条时长、平台、口头禅都会影响脚本；可支配资源仅作参考展示。
+            </p>
       <div className="grid gap-4 sm:grid-cols-3">
         {([['domain', '领域'], ['audience', '受众'], ['tone', '语气']] as const).map(([key, label]) => (
           <label key={key} className="text-[12px] text-muted">{label}
@@ -495,50 +409,6 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
         <input className="input h-8 w-32" placeholder="添加词语" value={tag} onChange={(event) => setTag(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addTag(); } }} />
       </div>
           </div>
-        )}
-
-        {activeTab === 'templates' && (
-        <div>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-baseline gap-2">
-              <h2 className="section-heading">模板库</h2>
-              <span className="num text-[12px] text-muted">{templates.length}</span>
-            </div>
-            <button className="btn-secondary h-8 px-2.5 text-[12px]" onClick={() => setEditing({ template: newTemplate(), isNew: true })}>+ 新建模板</button>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{templates.map((template) => {
-            const usage = usageOf(template.id);
-            const guide = templateGuides[template.id];
-            const rate = hitRateOf(template.id);
-            const hitText = rate.samples === 0 ? '暂无可用样本' : `${Math.round((rate.hits / rate.samples) * 100)}%（${rate.hits}/${rate.samples} 条非商单样本热度 ≥80）`;
-            const usageText = usage.total === 0 ? '暂未被采用' : `采用 ${usage.total} 次 · 草稿 ${usage.draft} · 已排期 ${usage.scheduled} · 已拍 ${usage.shot}`;
-            return <div
-              key={template.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => setEditing({ template, isNew: false })}
-              onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setEditing({ template, isNew: false }); } }}
-              className="group relative cursor-pointer rounded-lg border border-line bg-white p-3 transition hover:border-brand/40 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="min-w-0 truncate text-[13px] font-medium text-ink">{template.name}</h3>
-                <span className="shrink-0 text-[10px] text-muted opacity-0 transition group-hover:opacity-100">编辑</span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-muted">{template.platforms.join(' / ')} · {template.fields.length} 字段</div>
-              {template.skeletons?.length ? <div className="mt-1.5 flex flex-wrap gap-1">{template.skeletons.map((skeleton) => <span key={skeleton} className="rounded border border-line bg-[#fafafa] px-1 py-0.5 text-[10px] text-muted">{skeleton}</span>)}</div> : null}
-              <p className="mt-1.5 line-clamp-1 text-[11px] text-muted">{template.desc || '暂无结构说明'}</p>
-
-              <div className="pointer-events-none invisible absolute left-0 top-full z-30 mt-1 w-[300px] rounded-lg border border-line bg-white p-3 text-[11px] leading-5 text-muted opacity-0 shadow-xl transition group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100">
-                <div className="mb-1 text-[12px] font-medium text-ink">{template.name}</div>
-                <p>{template.desc || '暂无结构说明'}</p>
-                {guide && <p className="mt-1"><span className="font-medium text-ink">示例：</span>{guide.example}</p>}
-                {guide && <p className="mt-1"><span className="font-medium text-ink">制作成本：</span>{guide.cost}</p>}
-                <p className="mt-1"><span className="font-medium text-ink">模板命中率：</span>{hitText}</p>
-                <p className="mt-0.5"><span className="font-medium text-ink">使用：</span>{usageText}</p>
-              </div>
-            </div>;
-          })}</div>
-        </div>
         )}
 
         {activeTab === 'preferences' && (
@@ -652,8 +522,6 @@ export function Settings({ tab, onTabChange, account, profile, templates, projec
           </div>
         )}
       </div>
-    </div>
 
-    {editing && <TemplateEditorDialog key={editing.template.id} template={editing.template} isNew={editing.isNew} onClose={() => setEditing(null)} onSave={(next) => { onTemplateSave(next); setEditing(null); }} />}
-  </section>;
+    </section>;
 }

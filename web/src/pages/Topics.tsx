@@ -59,7 +59,7 @@ export function Topics({ clusters, materials, onChange }: Props) {
       return;
     }
     if (!selected.length) {
-      setError('至少勾选一条素材，否则候选只能显示待评估');
+      setError('至少勾选一条素材，否则生成脚本时没有可引用的内容');
       return;
     }
     onChange([
@@ -86,7 +86,7 @@ export function Topics({ clusters, materials, onChange }: Props) {
   }
 
   function removeCluster(cluster: TopicCluster) {
-    if (!window.confirm(`删除话题「${cluster.title}」？素材会回到未归组，不会删除素材本身。`)) return;
+    if (!window.confirm(`删除话题「${cluster.title}」？会移到回收站，素材回到未归组、不会被删除。`)) return;
     onChange(clusters.filter((item) => item.id !== cluster.id));
   }
 
@@ -133,6 +133,9 @@ export function Topics({ clusters, materials, onChange }: Props) {
       <div className="grid items-start gap-4 lg:grid-cols-[400px_minmax(0,1fr)]">
       <div className="flex flex-col gap-2">
         <div className="flex min-h-7 items-center"><h2 className="section-heading">新建话题</h2></div>
+        <p className="-mt-1 text-[11.5px] leading-5 text-muted">
+          一个话题 = 生成脚本时的一组参考素材。在「方法工作台 → 按方法生成」里选它，素材会一起交给模型。
+        </p>
       <div className="section-panel">
         <div className="grid gap-3">
           <label className="flex flex-col gap-1">
@@ -186,7 +189,7 @@ export function Topics({ clusters, materials, onChange }: Props) {
           </div>
         </div>
         {autoMsg && <p className="text-[11px] text-brand">{autoMsg}</p>}
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 xl:grid-cols-2">
         {clusters.map((cluster) => {
           const list = cluster.materialIds
             .map((id) => materials.find((material) => material.id === id))
@@ -195,7 +198,7 @@ export function Topics({ clusters, materials, onChange }: Props) {
             <div key={cluster.id} className="section-panel">
               <div className="flex flex-wrap items-start gap-2">
                 <input
-                  className="input h-8 min-w-[180px] flex-1 text-[14px] font-medium"
+                  className="input h-8 min-w-0 flex-1 text-[14px] font-medium"
                   value={cluster.title}
                   onChange={(event) => update(cluster, { title: event.target.value })}
                   aria-label="话题名称"
@@ -210,7 +213,7 @@ export function Topics({ clusters, materials, onChange }: Props) {
                 aria-label="话题说明"
               />
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {list.length === 0 && <span className="text-[12px] text-amber-700">这个话题还没有素材，候选会显示待评估。</span>}
+                {list.length === 0 && <span className="text-[12px] text-amber-700">这个话题还没有素材，生成时只能按话题文字写。</span>}
                 {list.map((material) => (
                   <span key={material.id} className="inline-flex max-w-full items-center gap-1.5 rounded border border-line bg-[#fafafa] px-2 py-1 text-[12px]">
                     <span className="truncate">{materialName(material)}</span>
@@ -222,7 +225,7 @@ export function Topics({ clusters, materials, onChange }: Props) {
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
                 <span>加入素材</span>
                 <select
-                  className="input h-7"
+                  className="input h-7 min-w-0 max-w-full flex-1"
                   value=""
                   onChange={(event) => addMaterial(cluster, event.target.value)}
                   aria-label="加入素材"
@@ -241,7 +244,7 @@ export function Topics({ clusters, materials, onChange }: Props) {
         })}
         {clusters.length === 0 && (
           <div className="rounded-md border border-dashed border-line bg-white px-6 py-10 text-center text-[13px] text-muted">
-            还没有话题。选几条素材建第一个话题，今日候选就会按它算分。
+            还没有话题。选几条素材建第一个话题，生成脚本时就能把这批素材一起交给模型。
           </div>
         )}
         </div>

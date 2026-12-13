@@ -56,7 +56,9 @@ const childEnv = { ...process.env };
 
 const children = [];
 function run(name, cmd, args, cwd) {
-  const child = spawn(cmd, args, { cwd, stdio: 'inherit', env: childEnv });
+  // web 由本脚本负责拉起 crawler，避免它自己也启一个造成 4780 冲突
+  const env = name === 'web' ? { ...childEnv, SKIP_CRAWLER: '1' } : childEnv;
+  const child = spawn(cmd, args, { cwd, stdio: 'inherit', env });
   child.on('exit', (code) => {
     console.log(`\n[${name}] 退出 (code ${code})`);
     const alive = children.filter((c) => c.child.exitCode === null && !c.child.killed);

@@ -57,10 +57,24 @@ export function resolveChromePath(): string | null {
   return firstExisting(chromeCandidates());
 }
 
+let ffmpegCache: { path: string | null; source: string | null } | null = null;
+
 export function resolveFfmpeg(): { path: string | null; source: string | null } {
-  if (ffmpegStatic && fs.existsSync(ffmpegStatic)) return { path: ffmpegStatic, source: 'ffmpeg-static' };
+  if (ffmpegCache) return ffmpegCache;
+  // 优先系统 ffmpeg。内置 ffmpeg-static 的 6.1.1 在本机写任何输出文件都会报
+  // "Error opening output ... Permission denied"（切音频、抽封面、转码全挂），
+  // 表现就是「视频缓存了但分析不了」。系统 ffmpeg 正常时不要再回退到它。
   const system = which('ffmpeg');
-  return system ? { path: system, source: 'system' } : { path: null, source: null };
+  if (system) {
+    ffmpegCache = { path: system, source: 'system' };
+    return ffmpegCache;
+  }
+  if (ffmpegStatic && fs.existsSync(ffmpegStatic)) {
+    ffmpegCache = { path: ffmpegStatic, source: 'ffmpeg-static' };
+    return ffmpegCache;
+  }
+  ffmpegCache = { path: null, source: null };
+  return ffmpegCache;
 }
 
 export function detectPython(): { path: string | null; version: string | null } {
