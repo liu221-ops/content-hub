@@ -14,6 +14,8 @@ const JITTER_MAX_MS = 9_000;
 const BLOCK_COOLDOWN_MS = 15 * 60_000;
 const COOLDOWN_POLL_MS = 5_000;
 const TICK_MS = 10 * 60_000;
+/** 每轮最多排这么多条，避免一次把整个监控列表排进队列、连续弹窗十几分钟 */
+const MAX_PER_TICK = 3;
 
 const queue: number[] = [];
 let working = false;
@@ -47,6 +49,8 @@ export function enqueueDueDetailUpdates(now = Date.now()): number {
   const policy = monitoringPolicy();
   let queued = 0;
   for (const item of listMonitoredItems()) {
+    // 一次最多排这么多：67 条一次全排进去，会连着弹十几分钟窗口
+    if (queued >= MAX_PER_TICK) break;
     if (!isDetailDue({ lastDetailAt: item.last_detail_at, like: item.like_count, policy, now })) continue;
     if (enqueueDetail(item.id)) queued += 1;
   }

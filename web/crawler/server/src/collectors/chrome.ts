@@ -51,6 +51,9 @@ export async function ensureChrome(site = 'douyin'): Promise<Browser> {
       '--no-first-run',
       '--no-default-browser-check',
       '--window-size=1280,900',
+      // 挪到屏幕外：这个 Chrome 是采集专用的，不需要打断用户。
+      // 之前窗口直接开在面前，每条详情抓取都会抢焦点，非常烦。
+      '--window-position=-32000,-32000',
       'about:blank',
     ],
     { detached: true, stdio: 'ignore' },
