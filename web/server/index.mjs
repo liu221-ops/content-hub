@@ -770,6 +770,10 @@ const server = http.createServer(async (req, res) => {
             sendJson(res, 200, stats.overview());
             return;
           }
+          if (pathname === '/api/stats/hot-words') {
+            sendJson(res, 200, stats.hotWords(Number(url.searchParams.get('limit')) || 24));
+            return;
+          }
           if (pathname === '/api/stats/structure-bank') {
             sendJson(res, 200, stats.structureBank(accountId));
             return;

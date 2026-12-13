@@ -148,6 +148,8 @@ async function reqLocal<T = unknown>(path: string, options: ReqOptions = {}): Pr
 }
 
 export const getStatsOverview = () => reqLocal('/api/stats/overview');
+/** 样本热词：已拆解视频屏上文字的高频词 */
+export const getHotWords = (limit = 24) => reqLocal(`/api/stats/hot-words?limit=${limit}`);
 export const getStructureBank = (accountId?: number) =>
   reqLocal('/api/stats/structure-bank' + (accountId ? `?accountId=${accountId}` : ''));
 export const getPatternBank = (accountId?: number) =>

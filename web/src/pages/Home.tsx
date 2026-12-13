@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  getStatsOverview, getMethodCards, listGenerations, listItems,
+  getStatsOverview, getMethodCards, listGenerations, listItems, getHotWords, artifactUrl,
   type GenerationSummary,
 } from '../lib/hub';
 
@@ -17,7 +17,9 @@ type RecentItem = {
   title: string;
   accountName?: string;
   analysisState?: string;
+  cacheState?: string;
   publishedAt?: string | null;
+  metrics?: { like?: number | null } | null;
 };
 
 type Props = {
@@ -34,22 +36,28 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
   const [cardCount, setCardCount] = useState<number | null>(null);
   const [gens, setGens] = useState<GenerationSummary[]>([]);
   const [recent, setRecent] = useState<RecentItem[]>([]);
+  const [pool, setPool] = useState<RecentItem[]>([]);
+  const [hot, setHot] = useState<{ words: { word: string; count: number }[]; source: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [o, cards, g, items] = await Promise.allSettled([
+      const [o, cards, g, items, poolRes, hw] = await Promise.allSettled([
         getStatsOverview(),
         getMethodCards(),
         listGenerations(),
         listItems({ analyzed: 1, limit: 5, sort: 'published' }),
+        listItems({ limit: 8, sort: 'heat' }),
+        getHotWords(24),
       ]);
       if (cancelled) return;
       if (o.status === 'fulfilled') setOverview(o.value as Overview);
       if (cards.status === 'fulfilled') setCardCount((cards.value as { cardCount?: number })?.cardCount ?? null);
       if (g.status === 'fulfilled') setGens(((g.value as { items?: GenerationSummary[] })?.items ?? []).slice(0, 4));
       if (items.status === 'fulfilled') setRecent(((items.value as { items?: RecentItem[] })?.items ?? []).slice(0, 5));
+      if (poolRes.status === 'fulfilled') setPool(((poolRes.value as { items?: RecentItem[] })?.items ?? []).slice(0, 8));
+      if (hw.status === 'fulfilled') setHot(hw.value as { words: { word: string; count: number }[]; source: string });
       if (o.status === 'rejected') setError('统计读取失败，检查采集服务是否在运行');
     })();
     return () => { cancelled = true; };
@@ -175,6 +183,92 @@ export function Home({ onGoAnalysis, onGoMethods, onGoGenerate, onGoScripts, onG
               </li>
             ))}
           </ul>
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-[12.5px] font-medium text-white/80">
+            视频池 <span className="ml-1 text-[11px] font-normal text-white/40">已采集 {overview?.items ?? '—'} 条 · 按热度排</span>
+          </h2>
+          <button type="button" className="text-[11.5px] text-white/45 hover:text-white" onClick={onGoCollection}>抓取管理</button>
+        </div>
+        {!pool.length && <p className="text-[12px] text-white/40">还没有采集到作品，去「抓取管理」加一个账号。</p>}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+          {pool.map((it) => (
+            <button
+              key={it.id}
+              type="button"
+              onClick={() => onOpenItem(it.id)}
+              className="group overflow-hidden rounded-lg border border-white/10 bg-white/[0.04] text-left transition hover:border-white/25"
+            >
+              <div className="aspect-[3/4] w-full overflow-hidden bg-white/[0.06]">
+                <img
+                  src={artifactUrl(it.id, 'cover')}
+                  alt=""
+                  loading="lazy"
+                  className="h-full w-full object-cover transition group-hover:scale-[1.03]"
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }}
+                />
+              </div>
+              <div className="p-1.5">
+                <p className="line-clamp-2 text-[11px] leading-4 text-white/75">{it.title}</p>
+                <p className="mt-0.5 text-[10px] text-white/35">
+                  {it.analysisState === 'done' || it.analysisState === 'partial' ? '已拆解' : it.cacheState === 'cached' ? '已下载' : '待处理'}
+                </p>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="grid gap-3 lg:grid-cols-2">
+        <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-[12.5px] font-medium text-white/80">话题</h2>
+            <button type="button" className="text-[11.5px] text-white/45 hover:text-white" onClick={onGoGenerate}>去生成</button>
+          </div>
+          <p className="mt-1 text-[11.5px] leading-5 text-white/40">
+            生成过的话题可以直接再做一版；新话题在生成页输入。
+          </p>
+          {!gens.length && <p className="mt-2 text-[12px] text-white/35">还没有生成过话题。</p>}
+          <ul className="mt-1.5 space-y-1">
+            {gens.map((g) => (
+              <li key={g.id}>
+                <button
+                  type="button"
+                  onClick={onGoGenerate}
+                  className="flex w-full items-baseline gap-2 rounded px-1.5 py-1 text-left hover:bg-white/[0.06]"
+                >
+                  <span className="min-w-0 flex-1 truncate text-[12px] text-white/75">{g.topic || '(无话题)'}</span>
+                  <span className="shrink-0 text-[10.5px] text-white/30">{new Date(g.savedAt).toLocaleDateString()}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
+          <h2 className="text-[12.5px] font-medium text-white/80">
+            热词辅助
+            <span className="ml-1 text-[11px] font-normal text-white/40">{hot?.source ?? ''}</span>
+          </h2>
+          <p className="mt-1 text-[11.5px] leading-5 text-white/40">
+            这些词是你自己这批视频里屏上反复出现的，不是平台榜单。
+          </p>
+          {!hot?.words?.length && <p className="mt-2 text-[12px] text-white/35">拆解几条视频后这里会有词。</p>}
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {(hot?.words ?? []).map((w) => (
+              <span
+                key={w.word}
+                className="rounded border border-white/10 bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-white/70"
+                title={`出现 ${w.count} 次`}
+              >
+                {w.word}
+                <span className="ml-1 text-white/30">{w.count}</span>
+              </span>
+            ))}
+          </div>
         </div>
       </section>
 

@@ -61,8 +61,25 @@ export function detailQueueState(): { queued: number; working: boolean; blockedU
   };
 }
 
+/**
+ * 自动刷新详情的开关。
+ *
+ * 默认关闭：打开后每 10 分钟会拉起一个**有头** Chrome 去抓抖音详情，
+ * 只要服务在跑就会不停弹窗（实测 67 条作品全在监控状态，等于每 10 分钟弹一次）。
+ * 想开就设环境变量 SOCIAL_HUB_AUTO_DETAIL=1。
+ */
+export function autoDetailEnabled(): boolean {
+  return process.env.SOCIAL_HUB_AUTO_DETAIL === '1';
+}
+
 export function startDetailScheduler(): void {
   if (timer) return;
+  if (!autoDetailEnabled()) {
+    logger.info('detail scheduler disabled', {
+      hint: '自动刷新默认关闭，它会定时拉起 Chrome 打开抖音；需要时设 SOCIAL_HUB_AUTO_DETAIL=1',
+    });
+    return;
+  }
   enqueueDueDetailUpdates();
   timer = setInterval(() => enqueueDueDetailUpdates(), TICK_MS);
   logger.info('detail scheduler started', { tickMs: TICK_MS });
