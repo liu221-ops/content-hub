@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  listItems, listReports, analyzeItem, hubHealth, artifactUrl, previewUrl,
+  listItems, listReports, analyzeItem, hubHealth, artifactUrl, previewUrl, getItem,
   listAccounts, addManualItem, getMediaCache, saveMediaQuota, clearMediaCache,
-  listFeedback, addFeedback, patchTranscript, type FeedbackItem,
+  listFeedback, addFeedback, patchTranscript, rebuildMethodCards, type FeedbackItem,
 } from '../lib/hub';
 import { StructureBank, useScore } from './StructureBank';
-import type { Template } from '../types';
 
 type Metrics = { like?: number | null; comment?: number | null; collect?: number | null; share?: number | null };
 
@@ -138,51 +137,65 @@ const shortTime = (s?: string | null) => {
 };
 const gb = (bytes: number) => (bytes / 1024 ** 3).toFixed(2);
 
-function Block({ title, tone, items, text }: { title: string; tone?: 'amber'; items?: string[]; text?: string }) {
+/** 报告板块外框：可折叠，标题行常驻，展开后才是正文 */
+function Fold({ title, meta, tone, defaultOpen = true, children }: {
+  title: string;
+  meta?: string;
+  tone?: 'amber';
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="rounded-md border border-line/70">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-[#fafbfc]"
+      >
+        <span className="w-3 shrink-0 text-[10px] text-muted">{open ? '▾' : '▸'}</span>
+        <span className={`text-[13px] font-medium ${tone === 'amber' ? 'text-amber-700' : ''}`}>{title}</span>
+        {meta && <span className="ml-auto shrink-0 text-[11px] text-muted">{meta}</span>}
+      </button>
+      {open && <div className="border-t border-line/60 px-2.5 py-2">{children}</div>}
+    </section>
+  );
+}
+
+function Block({ title, tone, items, text, defaultOpen = true }: {
+  title: string; tone?: 'amber'; items?: string[]; text?: string; defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
   const hasItems = Array.isArray(items) && items.length > 0;
   if (!hasItems && !text) return null;
   return (
-    <section>
-      <h3 className={`text-[13px] font-medium ${tone === 'amber' ? 'text-amber-700' : ''}`}>{title}</h3>
-      {text && <p className="mt-1 text-[12.5px] leading-6 text-ink/85">{text}</p>}
-      {hasItems && (
-        <ul className="mt-1 list-disc space-y-1 pl-4 text-[12.5px] leading-6 text-ink/85">
-          {items!.map((t, i) => <li key={i}>{t}</li>)}
-        </ul>
+    <section className="rounded-md border border-line/70">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-[#fafbfc]"
+      >
+        <span className="w-3 shrink-0 text-[10px] text-muted">{open ? '▾' : '▸'}</span>
+        <span className={`text-[13px] font-medium ${tone === 'amber' ? 'text-amber-700' : ''}`}>{title}</span>
+        {hasItems && <span className="ml-auto shrink-0 text-[11px] text-muted">{items!.length} 条</span>}
+      </button>
+      {open && (
+        <div className="border-t border-line/60 px-2.5 py-2">
+          {text && <p className="text-[12.5px] leading-6 text-ink/85">{text}</p>}
+          {hasItems && (
+            <ul className="list-disc space-y-1 pl-4 text-[12.5px] leading-6 text-ink/85">
+              {items!.map((t, i) => <li key={i}>{t}</li>)}
+            </ul>
+          )}
+        </div>
       )}
     </section>
   );
 }
 
-/** 把一条拆解报告转成写作模板 */
-function buildTemplate(item: HubItem, report: AnalysisReport): Template {
-  const body = report.report ?? {};
-  const fields: Template['fields'] = [];
-  if (body.hooks?.length) {
-    fields.push({ key: 'hook', label: '开头钩子', type: 'textarea', min: 10, max: 120, required: true, hint: `参考：${body.hooks[0]}` });
-  }
-  if (body.structure) {
-    fields.push({ key: 'structure', label: '结构脉络', type: 'textarea', min: 20, max: 300, required: true, hint: body.structure });
-  }
-  if (body.reusablePatterns?.length) {
-    fields.push({ key: 'patterns', label: '要套用的套路', type: 'list', hint: body.reusablePatterns.slice(0, 3).join('；') });
-  }
-  if (body.cta) {
-    fields.push({ key: 'cta', label: '收尾引导', type: 'text', max: 80, hint: body.cta });
-  }
-  if (!fields.length) {
-    fields.push({ key: 'body', label: '正文', type: 'textarea' });
-  }
-  return {
-    id: `tpl-from-item-${item.id}`,
-    name: `${item.accountName}｜${(body.summary ?? item.title ?? '').slice(0, 16)}`,
-    desc: body.summary ?? `由作品「${item.title}」的拆解报告生成`,
-    platforms: ['口播视频'],
-    fields,
-  };
-}
-
-export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template) => void }) {
+export function Analysis({ initialItemId, initialQuery }: { initialItemId?: number | null; initialQuery?: { q: string; at: number } | null }) {
   const [view, setView] = useState<'list' | 'bank'>('list');
   const [mode, setMode] = useState<'study' | 'ops'>('study');
   const [online, setOnline] = useState<boolean | null>(null);
@@ -200,8 +213,25 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
   const [keyword, setKeyword] = useState('');
   const [appliedKeyword, setAppliedKeyword] = useState('');
 
+  // 展示列：列表默认列太多，允许自行勾选（作品、操作两列固定保留）
+  const [colsOpen, setColsOpen] = useState(false);
+  const [showCols, setShowCols] = useState({
+    account: true,
+    published: true,
+    metrics: false,
+    heat: true,
+    commercial: false,
+    transfer: false,
+    detail: false,
+    monitor: false,
+    analysis: true,
+    cache: false,
+  });
+  const toggleCol = (key: keyof typeof showCols) => setShowCols((prev) => ({ ...prev, [key]: !prev[key] }));
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [quotaDraft, setQuotaDraft] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -237,10 +267,18 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
   }, [active]);
   const [playing, setPlaying] = useState<HubItem | null>(null);
   const [drawerTab, setDrawerTab] = useState<'report' | 'timeline' | 'raw'>('report');
+  // 报告板块折叠：null = 各板块用默认值；true/false = 全部展开/收起后强制统一
+  const [foldAll, setFoldAll] = useState<boolean | null>(null);
+  const [foldVersion, setFoldVersion] = useState(0);
+  const setAllFolds = (open: boolean) => {
+    setFoldAll(open);
+    setFoldVersion((value) => value + 1);
+  };
 
   const load = async () => {
     setLoading(true);
     setError(null);
+    setNotice(null);
     try {
       const h = await hubHealth();
       setOnline(Boolean(h));
@@ -253,11 +291,22 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
       if (commercial) params.commercial = commercial;
       if (appliedKeyword) params.q = appliedKeyword;
 
-      const [page, acc, c] = await Promise.all([
+      const [found, acc, c] = await Promise.all([
         listItems(params) as Promise<HubItemPage>,
         listAccounts() as Promise<Account[]>,
         getMediaCache() as Promise<Cache>,
       ]);
+      let page = found;
+      // 关键词太细（比如整句话）会搜不到，退一步先把全部作品摆出来
+      if (appliedKeyword && !(page.items ?? []).length) {
+        const relaxed = { ...params };
+        delete relaxed.q;
+        const all = await listItems(relaxed) as HubItemPage;
+        if ((all.items ?? []).length) {
+          page = all;
+          setNotice(`没有标题匹配「${appliedKeyword}」的作品，下面是库里现有的样本，可按热度排序再看。`);
+        }
+      }
       setItems(page.items ?? []);
       setTotal(page.total ?? (page.items ?? []).length);
       setAccounts(acc ?? []);
@@ -270,6 +319,14 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
   };
 
   useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab, accountId, monitor, commercial, sort, appliedKeyword]);
+
+  // 从首页「查看相似爆款」带关键词进来：回到作品库并按关键词筛
+  useEffect(() => {
+    if (!initialQuery?.q) return;
+    setView('list');
+    setKeyword(initialQuery.q);
+    setAppliedKeyword(initialQuery.q.trim());
+  }, [initialQuery]);
 
   const loadReport = async (item: HubItem): Promise<AnalysisReport | null> => {
     try {
@@ -286,15 +343,31 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
     setReportLoading(false);
   };
 
-  const makeTemplate = async (item: HubItem) => {
-    setBusy('tpl-' + item.id);
+  // 从首页轮播 / 内容资产点进来时，自动打开对应作品的报告抽屉
+  useEffect(() => {
+    if (!initialItemId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const item = await getItem(initialItemId) as HubItem;
+        if (!cancelled && item) void openDetail(item);
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : '打开作品失败');
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialItemId]);
+
+  /** 把这条作品并入方法卡：重建会读所有最新拆解报告，单条样本会标「单样本观察」 */
+  const fileToMethodCards = async (item: HubItem) => {
+    setBusy('card-' + item.id);
     try {
-      const rep = report && active?.id === item.id ? report : await loadReport(item);
-      if (!rep) { setError('这条还没有报告，先分析'); return; }
-      const t = buildTemplate(item, rep);
-      onCreateTemplate?.(t);
+      const result = await rebuildMethodCards() as { cards?: unknown[] };
       setError(null);
-      window.alert(`已生成模板：${t.name}\n去「创作配置 → 模板」里能看到并编辑。`);
+      window.alert(`已并入方法库：重建后共 ${result?.cards?.length ?? 0} 张卡。\n去「方法工作台 → 方法库」查看。`);
+    } catch (e) {
+      setError(e instanceof Error ? `入库失败：${e.message}` : '入库失败');
     } finally {
       setBusy(null);
     }
@@ -311,16 +384,57 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
 
   const opsOnly = mode === 'ops';
 
+  const colOptions: { key: keyof typeof showCols; label: string }[] = [
+    { key: 'account', label: '账号' },
+    { key: 'published', label: '发布' },
+    { key: 'heat', label: '相对热度' },
+    { key: 'commercial', label: '商单' },
+    { key: 'transfer', label: '迁移' },
+    { key: 'analysis', label: '分析状态' },
+    ...(opsOnly
+      ? [
+          { key: 'metrics' as const, label: '赞/评/藏/转' },
+          { key: 'detail' as const, label: '详情抓取' },
+          { key: 'monitor' as const, label: '监控' },
+          { key: 'cache' as const, label: '缓存' },
+        ]
+      : []),
+  ];
+
   return (
     <div className="mx-auto max-w-[1500px] space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="section-heading">视频拆解</h1>
-          <p className="mt-1 text-[12.5px] text-muted">
-            真实采集库 · 数据来自本地 crawler 服务
-            {online === false && <span className="ml-2 text-red-600">（服务未启动）</span>}
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="section-heading">
+            视频拆解
+            {online === false && <span className="ml-2 text-[12px] font-normal text-red-600">（服务未启动）</span>}
+          </h1>
+
+          <div className="flex h-8 w-fit rounded-md border border-line bg-white p-0.5">
+            {([['list', '作品库'], ['bank', '结构银行']] as const).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setView(k)}
+                className={`h-full rounded px-3 text-[12.5px] ${view === k ? 'bg-brand text-white' : 'text-muted hover:text-ink'}`}
+              >{label}</button>
+            ))}
+          </div>
+
+          {view === 'list' && (
+            <div className="flex h-8 w-fit rounded-md border border-line bg-white p-0.5">
+              {([['study', '对标视图'], ['ops', '运维视图']] as const).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setMode(k)}
+                  className={`h-full rounded px-3 text-[12.5px] ${mode === k ? 'bg-[#303847] text-white' : 'text-muted hover:text-ink'}`}
+                >{label}</button>
+              ))}
+            </div>
+          )}
         </div>
+
         <div className="flex items-center gap-2">
           <input
             value={keyword}
@@ -329,42 +443,15 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
             placeholder="搜索标题 / 账号"
             className="h-8 w-44 rounded-md border border-line bg-white px-2.5 text-[12px] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
           />
-          <button type="button" className="btn-secondary" onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
+          <button type="button" className="btn-secondary h-8" onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
         </div>
       </div>
 
-      {/* 一级切换：作品库 / 结构银行 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex w-fit rounded-md border border-line bg-white p-0.5">
-          {([['list', '作品库'], ['bank', '结构银行']] as const).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setView(k)}
-              className={`rounded px-3 py-1 text-[12.5px] ${view === k ? 'bg-brand text-white' : 'text-muted hover:text-ink'}`}
-            >{label}</button>
-          ))}
-        </div>
-
-        {view === 'list' && (
-          <div className="flex w-fit rounded-md border border-line bg-white p-0.5">
-            {([['study', '对标视图'], ['ops', '运维视图']] as const).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setMode(k)}
-                className={`rounded px-3 py-1 text-[12.5px] ${mode === k ? 'bg-[#303847] text-white' : 'text-muted hover:text-ink'}`}
-              >{label}</button>
-            ))}
-          </div>
-        )}
-
-        {view === 'list' && (
-          <span className="text-[11.5px] text-muted">
-            {mode === 'study' ? '对标视图：看别人的结构，一键存成模板' : '运维视图：缓存、监控、抓取状态'}
-          </span>
-        )}
-      </div>
+      {view === 'list' && (
+        <p className="-mt-2 text-[11.5px] text-muted">
+          {mode === 'study' ? '对标视图：看别人的结构，一键入库成方法卡' : '运维视图：缓存、监控、抓取状态'}
+        </p>
+      )}
 
       {view === 'bank' && <StructureBank />}
 
@@ -414,6 +501,7 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
           )}
 
           {error && <div className="section-panel text-[12.5px] text-red-600">{error}</div>}
+          {notice && <div className="rounded-md border border-amber-300/50 bg-amber-50 px-3 py-2 text-[12px] text-amber-700">{notice}</div>}
 
           <div className="section-panel flex flex-wrap items-center gap-2">
             <div className="flex gap-0.5">
@@ -455,6 +543,28 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
 
             <span className="text-[12px] text-muted">共 {total} 条</span>
 
+            <div className="relative">
+              <button
+                type="button"
+                className="btn-secondary h-8 px-2 text-[12px]"
+                aria-expanded={colsOpen}
+                onClick={() => setColsOpen((value) => !value)}
+              >
+                展示列
+              </button>
+              {colsOpen && (
+                <div className="absolute right-0 top-full z-20 mt-1 w-[180px] rounded-md border border-line bg-white p-2 shadow-lg">
+                  {colOptions.map(({ key, label }) => (
+                    <label key={key} className="flex cursor-pointer items-center gap-1.5 rounded px-1 py-1 text-[12px] text-ink hover:bg-[#f4f6f9]">
+                      <input type="checkbox" checked={showCols[key]} onChange={() => toggleCol(key)} />
+                      {label}
+                    </label>
+                  ))}
+                  <p className="mt-1 border-t border-line/70 px-1 pt-1 text-[10.5px] text-muted">作品、操作两列固定显示</p>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               className="btn-primary ml-auto"
@@ -475,16 +585,16 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
               <thead>
                 <tr className="border-b border-line text-left text-muted">
                   <th className="px-3 py-2 font-medium">作品</th>
-                  <th className="px-3 py-2 font-medium">账号</th>
-                  <th className="px-3 py-2 font-medium">发布</th>
-                  {opsOnly && <th className="px-3 py-2 font-medium">赞/评/藏/转</th>}
-                  <th className="px-3 py-2 font-medium">相对热度</th>
-                  <th className="px-3 py-2 font-medium">商单</th>
-                  <th className="px-3 py-2 font-medium">迁移</th>
-                  {opsOnly && <th className="px-3 py-2 font-medium">详情抓取</th>}
-                  {opsOnly && <th className="px-3 py-2 font-medium">监控</th>}
-                  <th className="px-3 py-2 font-medium">分析状态</th>
-                  {opsOnly && <th className="px-3 py-2 font-medium">缓存</th>}
+                  {showCols.account && <th className="px-3 py-2 font-medium">账号</th>}
+                  {showCols.published && <th className="px-3 py-2 font-medium">发布</th>}
+                  {opsOnly && showCols.metrics && <th className="px-3 py-2 font-medium">赞/评/藏/转</th>}
+                  {showCols.heat && <th className="px-3 py-2 font-medium">相对热度</th>}
+                  {showCols.commercial && <th className="px-3 py-2 font-medium">商单</th>}
+                  {showCols.transfer && <th className="px-3 py-2 font-medium">迁移</th>}
+                  {opsOnly && showCols.detail && <th className="px-3 py-2 font-medium">详情抓取</th>}
+                  {opsOnly && showCols.monitor && <th className="px-3 py-2 font-medium">监控</th>}
+                  {showCols.analysis && <th className="px-3 py-2 font-medium">分析状态</th>}
+                  {opsOnly && showCols.cache && <th className="px-3 py-2 font-medium">缓存</th>}
                   <th className="px-3 py-2 font-medium">操作</th>
                 </tr>
               </thead>
@@ -501,32 +611,38 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                         {item.lifecycle && item.lifecycle !== 'normal' && <Badge>{item.lifecycle}</Badge>}
                       </div>
                     </td>
-                    <td className="px-3 py-2 text-muted">{item.accountName || '—'}</td>
-                    <td className="px-3 py-2 whitespace-nowrap text-muted">{shortTime(item.publishedAt)}</td>
-                    {opsOnly && (
+                    {showCols.account && <td className="px-3 py-2 text-muted">{item.accountName || '—'}</td>}
+                    {showCols.published && <td className="px-3 py-2 whitespace-nowrap text-muted">{shortTime(item.publishedAt)}</td>}
+                    {opsOnly && showCols.metrics && (
                       <td className="px-3 py-2 whitespace-nowrap tabular-nums">
                         {num(item.metrics?.like)}/{num(item.metrics?.comment)}/{num(item.metrics?.collect)}/{num(item.metrics?.share)}
                       </td>
                     )}
-                    <td className="px-3 py-2 tabular-nums">
-                      {item.relativeHeat == null ? '—' : (
-                        <span className={item.relativeHeat >= 3 ? 'font-medium text-amber-600' : item.relativeHeat >= 1.5 ? 'text-emerald-600' : 'text-muted'}>
-                          {item.relativeHeat.toFixed(1)}×
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      {item.commercial ? (
-                        <Badge tone={item.commercial === '疑似' ? 'amber' : item.commercial === '无' ? 'green' : 'gray'}>{item.commercial}</Badge>
-                      ) : <span className="text-muted">—</span>}
-                    </td>
-                    <td className="px-3 py-2 tabular-nums">
-                      {item.transferability == null ? <span className="text-muted">—</span> : (
-                        <span className={item.transferability >= 70 ? 'text-emerald-600' : item.transferability < 55 ? 'text-muted' : ''}>{item.transferability}</span>
-                      )}
-                    </td>
-                    {opsOnly && <td className="px-3 py-2 whitespace-nowrap text-muted">{shortTime(item.detailFetchedAt)}</td>}
-                    {opsOnly && (
+                    {showCols.heat && (
+                      <td className="px-3 py-2 tabular-nums">
+                        {item.relativeHeat == null ? '—' : (
+                          <span className={item.relativeHeat >= 3 ? 'font-medium text-amber-600' : item.relativeHeat >= 1.5 ? 'text-emerald-600' : 'text-muted'}>
+                            {item.relativeHeat.toFixed(1)}×
+                          </span>
+                        )}
+                      </td>
+                    )}
+                    {showCols.commercial && (
+                      <td className="px-3 py-2">
+                        {item.commercial ? (
+                          <Badge tone={item.commercial === '疑似' ? 'amber' : item.commercial === '无' ? 'green' : 'gray'}>{item.commercial}</Badge>
+                        ) : <span className="text-muted">—</span>}
+                      </td>
+                    )}
+                    {showCols.transfer && (
+                      <td className="px-3 py-2 tabular-nums">
+                        {item.transferability == null ? <span className="text-muted">—</span> : (
+                          <span className={item.transferability >= 70 ? 'text-emerald-600' : item.transferability < 55 ? 'text-muted' : ''}>{item.transferability}</span>
+                        )}
+                      </td>
+                    )}
+                    {opsOnly && showCols.detail && <td className="px-3 py-2 whitespace-nowrap text-muted">{shortTime(item.detailFetchedAt)}</td>}
+                    {opsOnly && showCols.monitor && (
                       <td className="px-3 py-2 whitespace-nowrap">
                         {item.monitorState === 'monitoring'
                           ? <Badge tone="green">{`监控中${item.monitorDaysLeft != null ? ` · 剩余 ${item.monitorDaysLeft} 天` : ''}`}</Badge>
@@ -535,12 +651,14 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                             : <span className="text-muted">—</span>}
                       </td>
                     )}
-                    <td className="px-3 py-2">
-                      <Badge tone={item.analysisState === 'done' ? 'green' : item.analysisState === 'failed' ? 'red' : 'gray'}>
-                        {ANALYSIS_LABEL[item.analysisState || 'none'] || item.analysisState}
-                      </Badge>
-                    </td>
-                    {opsOnly && (
+                    {showCols.analysis && (
+                      <td className="px-3 py-2">
+                        <Badge tone={item.analysisState === 'done' ? 'green' : item.analysisState === 'failed' ? 'red' : 'gray'}>
+                          {ANALYSIS_LABEL[item.analysisState || 'none'] || item.analysisState}
+                        </Badge>
+                      </td>
+                    )}
+                    {opsOnly && showCols.cache && (
                       <td className="px-3 py-2">
                         <Badge tone={item.cacheState === 'cached' ? 'green' : item.cacheState === 'failed' ? 'red' : 'gray'}>
                           {CACHE_LABEL[item.cacheState || 'none'] || item.cacheState}
@@ -554,10 +672,10 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                           <button
                             type="button"
                             className="text-brand hover:underline disabled:text-muted"
-                            disabled={busy === 'tpl-' + item.id || item.analysisState !== 'done'}
-                            title={item.analysisState !== 'done' ? '需要先分析' : '把这条的结构存成写作模板'}
-                            onClick={() => void makeTemplate(item)}
-                          >{busy === 'tpl-' + item.id ? '生成中' : '入库成模板'}</button>
+                            disabled={busy === 'card-' + item.id || item.analysisState !== 'done'}
+                            title={item.analysisState !== 'done' ? '需要先分析' : '把这条并入方法卡'}
+                            onClick={() => void fileToMethodCards(item)}
+                          >{busy === 'card-' + item.id ? '入库中' : '入库成方法卡'}</button>
                         )}
                         <button type="button" className="text-brand hover:underline" disabled={item.cacheState !== 'cached'} onClick={() => setPlaying(item)}>播放</button>
                         {(item.artifacts ?? []).includes('cover') && (
@@ -640,17 +758,12 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
               <button
                 type="button"
                 className="btn-primary"
-                disabled={!report || busy === 'tpl-detail'}
+                disabled={!active || !report || busy === 'card-' + active.id}
                 onClick={async () => {
-                  if (!active || !report) return;
-                  setBusy('tpl-detail');
-                  try {
-                    const t = buildTemplate(active, report);
-                    onCreateTemplate?.(t);
-                    window.alert(`已生成模板：${t.name}`);
-                  } finally { setBusy(null); }
+                  if (!active) return;
+                  await fileToMethodCards(active);
                 }}
-              >{busy === 'tpl-detail' ? '生成中…' : '入库成模板'}</button>
+              >{busy === 'card-' + active.id ? '入库中…' : '入库成方法卡'}</button>
               {active.cacheState === 'cached' && (
                 <button type="button" className="btn-secondary" onClick={() => { setActive(null); setPlaying(active); }}>播放</button>
               )}
@@ -713,13 +826,20 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                   </div>
 
                   {drawerTab === 'report' && (
-                    <div className="space-y-4">
-                      <Block title="一句话结论" text={body?.summary} />                      <Block title="结构脉络" text={body?.structure} />
+                    <div className="space-y-4" key={foldVersion}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] text-muted">每个板块可单独折叠，点标题行展开/收起。</p>
+                        <div className="flex items-center gap-1.5">
+                          <button type="button" className="btn-secondary h-7 px-2 text-[11px]" onClick={() => setAllFolds(true)}>全部展开</button>
+                          <button type="button" className="btn-secondary h-7 px-2 text-[11px]" onClick={() => setAllFolds(false)}>全部收起</button>
+                        </div>
+                      </div>
+                      <Block title="一句话结论" text={body?.summary} defaultOpen={foldAll ?? true} />
+                      <Block title="结构脉络" text={body?.structure} defaultOpen={foldAll ?? true} />
 
                       {body?.screenTypes && (
-                        <section>
-                          <h3 className="text-[13px] font-medium">画面类型</h3>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px]">
+                        <Fold title="画面类型" meta={`主导 ${body.screenTypes.dominant}`} defaultOpen={foldAll ?? true}>
+                          <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
                             <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-700">主导：{body.screenTypes.dominant}</span>
                             {body.screenTypes.distribution.map((d) => (
                               <span key={d.type} className="rounded border border-line px-1.5 py-0.5 text-muted">
@@ -732,19 +852,16 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                               <li key={i}><span className="tabular-nums">{s.timeSec}s</span> {s.type}：{s.note}</li>
                             ))}
                           </ul>
-                        </section>
+                        </Fold>
                       )}
 
-                      {body?.validation && (                        <section>
-                          <div className="flex flex-wrap items-baseline gap-2">
-                            <h3 className="text-[13px] font-medium">逐层校验</h3>
-                            <span className="text-[11px] text-muted">
-                              通过 {body.validation.summary.pass} · 提醒 {body.validation.summary.warn}
-                              {body.validation.summary.fail > 0 && ` · 不成立 ${body.validation.summary.fail}`}
-                              {body.validation.summary.skip > 0 && ` · 跳过 ${body.validation.summary.skip}`}
-                            </span>
-                          </div>
-                          <ul className="mt-1.5 space-y-1.5">
+                      {body?.validation && (
+                        <Fold
+                          title="逐层校验"
+                          meta={`通过 ${body.validation.summary.pass} · 提醒 ${body.validation.summary.warn}${body.validation.summary.fail > 0 ? ` · 不成立 ${body.validation.summary.fail}` : ''}${body.validation.summary.skip > 0 ? ` · 跳过 ${body.validation.summary.skip}` : ''}`}
+                          defaultOpen={foldAll ?? false}
+                        >
+                          <ul className="space-y-1.5">
                             {body.validation.items.map((v) => (
                               <li key={v.id} className="rounded-md border border-line/70 p-2">
                                 <div className="flex flex-wrap items-baseline gap-1.5 text-[12px]">
@@ -762,13 +879,12 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                               </li>
                             ))}
                           </ul>
-                        </section>
+                        </Fold>
                       )}
 
                       {segments.length > 0 && (
-                        <section>
-                          <h3 className="text-[13px] font-medium">结构分段与篇幅</h3>
-                          <ul className="mt-1.5 space-y-2">
+                        <Fold title="结构分段与篇幅" meta={`${segments.length} 段`} defaultOpen={foldAll ?? false}>
+                          <ul className="space-y-2">
                             {segments.map((s, i) => {
                               const key = `${active.id}::${s.label}::${i}`;
                               const notes = (reportFeedback[active.id] ?? []).filter((f) => f.blockLabel === key.split('::').slice(1).join('::'));
@@ -860,28 +976,28 @@ export function Analysis({ onCreateTemplate }: { onCreateTemplate?: (t: Template
                               );
                             })}
                           </ul>
-                        </section>
+                        </Fold>
                       )}
 
                       {commercial && (
-                        <Block title="商单判定依据" items={[commercial.reason, ...commercial.evidence].filter(Boolean)} />
+                        <Block title="商单判定依据" items={[commercial.reason, ...commercial.evidence].filter(Boolean)} defaultOpen={foldAll ?? true} />
                       )}
                       {transfer && (
                         <>
-                          <Block title="可迁移性：为什么" items={transfer.reasons} />
-                          <Block title="复用前需要什么" items={transfer.requirements} />
+                          <Block title="可迁移性：为什么" items={transfer.reasons} defaultOpen={foldAll ?? true} />
+                          <Block title="复用前需要什么" items={transfer.requirements} defaultOpen={foldAll ?? true} />
                           {transfer.calibrationNote && (
-                            <Block title="校准依据（相对排序）" text={transfer.calibrationNote} />
+                            <Block title="校准依据（相对排序）" text={transfer.calibrationNote} defaultOpen={foldAll ?? true} />
                           )}
                         </>
                       )}
 
-                      <Block title="开头钩子" items={body?.hooks} />
-                      <Block title="反转点" items={body?.reversals} />
-                      <Block title="收尾与引导" text={body?.cta} />
-                      <Block title="可复用套路" items={body?.reusablePatterns} />
-                      <Block title="换选题怎么用" items={body?.adaptationSuggestions} />
-                      <Block title="待复核" tone="amber" items={body?.risks} />
+                      <Block title="开头钩子" items={body?.hooks} defaultOpen={foldAll ?? true} />
+                      <Block title="反转点" items={body?.reversals} defaultOpen={foldAll ?? true} />
+                      <Block title="收尾与引导" text={body?.cta} defaultOpen={foldAll ?? true} />
+                      <Block title="可复用套路" items={body?.reusablePatterns} defaultOpen={foldAll ?? false} />
+                      <Block title="换选题怎么用" items={body?.adaptationSuggestions} defaultOpen={foldAll ?? true} />
+                      <Block title="待复核" tone="amber" items={body?.risks} defaultOpen={foldAll ?? true} />
                     </div>
                   )}
 

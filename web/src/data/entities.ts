@@ -1,7 +1,6 @@
 // 新增实体契约：素材（F1 入库）与作品卡（F8 增改）。
 // types.ts 是冻结契约，这里只新增实体，不改动其中的既有字段。
 import type { Work } from './works';
-import type { Draft, Template, TemplateId, Topic } from '../types';
 
 export type Platform = '抖音' | '小红书' | 'B站' | '公众号' | '网页';
 
@@ -79,41 +78,6 @@ export type Decision = {
   at: string;
 };
 
-export type ScriptStatus = 'draft' | 'scheduled' | 'shot';
-
-/** 段落判断类型：已知事实 / 本脚本给出的建议 */
-export type ParagraphKind = 'fact' | 'suggestion';
-
-export type ParagraphMeta = {
-  kind: ParagraphKind;
-  /** 回指 topic.sources 的下标；未回指时留空 */
-  sourceIndex?: number;
-};
-
-export type ScriptProject = {
-  id: string;
-  topic: Topic;
-  templateId: TemplateId;
-  sourceWorkId?: string;
-  draft: Draft;
-  initialDraft: Draft;
-  /** 用户确认的最终版本快照，之后继续编辑不会覆盖它 */
-  finalDraft?: Draft;
-  finalizedAt?: string;
-  /** 每个模板字段的判断类型与来源回指；key = TemplateField.key */
-  paragraphMeta?: Record<string, ParagraphMeta>;
-  /** 拍摄准备清单（人员与物料） */
-  prep?: { crew: string; materials: string };
-  status: ScriptStatus;
-  scheduledDate?: string;
-  /** 每周固定出现的示例计划：1 = 周一 … 7 = 周日 */
-  recurringWeekday?: number;
-  /** 发布后回填的点赞数；undefined 表示未回填，0 表示回填为 0 */
-  likes?: number;
-  createdAt: string;
-  updatedAt: string;
-};
-
 /** 热词来源类型：平台热榜 / 搜索趋势 / 从已拆解作品里归纳 */
 export type HotWordSourceType = '平台热榜' | '搜索趋势' | '作品卡归纳';
 
@@ -149,16 +113,27 @@ export type CanvasEdge = {
   to: string;
 };
 
+export type TrashKind = 'material' | 'cluster';
+
+/** 本地内容的回收站条目：素材、话题删除后先放这里 */
+export type LocalTrashEntry =
+  | { kind: 'material'; id: string; deletedAt: string; name: string; data: Material }
+  | { kind: 'cluster'; id: string; deletedAt: string; name: string; data: TopicCluster };
+
+/** 拍摄日历里对真实脚本（生成记录）的排期 */
+export type ScriptSchedule = { date: string; status: 'scheduled' | 'shot' };
+
 export type AppState = {
   account: AccountProfile;
   profile: Profile;
   materials: Material[];
   workCards: WorkCard[];
-  templates: Template[];
   clusters: TopicCluster[];
+  /** 生成记录 id → 拍摄日期，和脚本库直接关联 */
+  schedules: Record<string, ScriptSchedule>;
+  /** 被删除的本地内容，可在回收站恢复 */
+  trash: LocalTrashEntry[];
   decisions: Decision[];
-  projects: ScriptProject[];
-  activeProjectId: string | null;
   /** 每周计划备注，key = 周一日期（YYYY-MM-DD） */
   weekPlans: Record<string, string>;
   /** 创作中台画布节点位置，key = 节点 id */

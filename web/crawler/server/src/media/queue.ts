@@ -9,6 +9,26 @@ import { downloadItemVideo } from './download';
 const queue: number[] = [];
 let working = false;
 
+// 单条下载必须有上限：详情页偶发卡死时，withPage 里的等待会一直挂着，
+// 整条队列跟着停摆（实测停了几个小时，后面的作品全都没缓存上）。
+const DOWNLOAD_TIMEOUT_MS = 150_000;
+
+function withTimeout<T>(task: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    task.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 function publish(itemId: number, status: string, message?: string): void {
   eventBus.publish({ type: 'media.run', ts: new Date().toISOString(), itemId, status, message });
 }
@@ -42,7 +62,7 @@ async function drain(): Promise<void> {
       setItemCache(itemId, 'downloading', null);
       publish(itemId, 'downloading');
       try {
-        const result = await downloadItemVideo(itemId);
+        const result = await withTimeout(downloadItemVideo(itemId), DOWNLOAD_TIMEOUT_MS, 'download_timeout');
         publish(itemId, 'cached', `${(result.bytes / 1024 / 1024).toFixed(1)} MB`);
         try {
           await extractArtifacts(itemId);

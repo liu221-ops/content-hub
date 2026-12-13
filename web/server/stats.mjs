@@ -241,3 +241,44 @@ export function overview() {
     db.close();
   }
 }
+
+/** 样本热词：从已拆解视频的屏上文字里统计高频词，不是编的榜单 */
+
+/**
+ * 样本热词：从已拆解视频的屏上文字里统计高频词。
+ * 不是编的榜单——这就是这批样本里反复出现的东西。
+ */
+export function hotWords(limit = 24) {
+  const db = openDb();
+  try {
+    const rows = db.prepare(`
+      select report_json from analysis_report
+      where id in (select max(id) from analysis_report group by item_id)
+    `).all();
+    const freq = new Map();
+    for (const r of rows) {
+      let rep;
+      try { rep = JSON.parse(r.report_json); } catch { continue; }
+      for (const row of rep.timeline?.rows ?? []) {
+        for (const token of row.ocr ?? []) {
+          const s = String(token).trim();
+          // 只保留「纯中文、2–6 字」的词：
+          // 屏上文字里混着界面按钮、账号水印、英文碎片（first-cc、Q搜索、回赛文乔伊），
+          // 这些不是内容热词，留着只会让人以为系统在瞎标。
+          if (!/^[\u4e00-\u9fa5]{2,6}$/.test(s)) continue;
+          if (/^(回|关注|点赞|收藏|分享|评论|转发)/.test(s)) continue;
+          if (/(乔伊|小一|秋芝|老麦)/.test(s)) continue;
+          freq.set(s, (freq.get(s) ?? 0) + 1);
+        }
+      }
+    }
+    const words = [...freq.entries()]
+      .filter(([, c]) => c >= 2)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([word, count]) => ({ word, count }));
+    return { words, source: rows.length + ' 份已拆解报告的屏上文字' };
+  } finally {
+    db.close();
+  }
+}

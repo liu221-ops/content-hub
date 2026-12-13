@@ -1,37 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { CanvasEdge, ScriptProject, TopicCluster } from '../data/entities';
-import { formatDateTime } from '../lib/draft';
-import type { Template } from '../types';
+import type { CanvasEdge, ScriptSchedule, TopicCluster } from '../data/entities';
+import { listGenerations, type GenerationSummary } from '../lib/hub';
+
+/* 创作画布：节点来自真实数据
+ * 左列 = 话题（素材组），中列 = 脚本库里的生成记录（带方法卡），右列 = 拍摄日历里的排期。
+ * 不再展示旧模板填空出来的本地占位草稿。
+ */
 
 type StudioProps = {
-  projects: ScriptProject[];
+  schedules: Record<string, ScriptSchedule>;
   clusters: TopicCluster[];
-  templates: Template[];
-  activeProjectId: string | null;
   canvasPositions: Record<string, { x: number; y: number }>;
   canvasEdges: CanvasEdge[];
   onCanvasLayout: (patch: { positions?: Record<string, { x: number; y: number }>; edges?: CanvasEdge[] }) => void;
-  onOpenProject: (project: ScriptProject) => void;
+  onOpenScript: (id: string) => void;
   onOpenTopics: () => void;
+  onOpenCalendar: () => void;
   onGoCreate: () => void;
 };
 
 const CLUSTER_W = 260;
 const CLUSTER_H = 112;
-const PROJECT_W = 300;
-const PROJECT_H = 104;
-const SCHEDULE_W = 270;
+const SCRIPT_W = 320;
+const SCRIPT_H = 116;
+const SCHEDULE_W = 280;
 const SCHEDULE_H = 104;
 const CANVAS_W = 1320;
 
 type Line = { id: string; d: string; x2: number; y2: number; dashed?: boolean; blue?: boolean; custom?: boolean };
-
-const statusNames: Record<ScriptProject['status'], string> = { draft: '草稿', scheduled: '待拍', shot: '已拍' };
-
-function projectTitle(project: ScriptProject) {
-  return project.draft.titles[project.draft.selectedTitle] || project.topic.title;
-}
 
 type Box = { x: number; y: number; w: number; h: number };
 
@@ -43,14 +40,35 @@ function curve(a: Box, b: Box) {
   return { d: `M ${x1} ${y1} C ${x1 + 70} ${y1}, ${x2 - 70} ${y2}, ${x2} ${y2}`, x2, y2 };
 }
 
-export function Studio({ projects, clusters, templates, activeProjectId, canvasPositions, canvasEdges, onCanvasLayout, onOpenProject, onOpenTopics, onGoCreate }: StudioProps) {
+function scriptTitle(script: GenerationSummary) {
+  return script.topic?.trim() || '(无话题)';
+}
+
+export function Studio({ schedules, clusters, canvasPositions, canvasEdges, onCanvasLayout, onOpenScript, onOpenTopics, onOpenCalendar, onGoCreate }: StudioProps) {
   const [zoom, setZoom] = useState(1);
+  const [scripts, setScripts] = useState<GenerationSummary[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const positionsRef = useRef<Record<string, { x: number; y: number }>>({ ...canvasPositions });
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>(positionsRef.current);
   const [linking, setLinking] = useState<{ from: string; toX: number; toY: number } | null>(null);
   const lastDragRef = useRef(0);
   const canvasRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const result = await listGenerations() as { items: GenerationSummary[] };
+        if (cancelled) return;
+        setScripts(result.items ?? []);
+        setError(null);
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : '读取脚本库失败');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -66,9 +84,9 @@ export function Studio({ projects, clusters, templates, activeProjectId, canvasP
     return () => viewport.removeEventListener('wheel', onWheel);
   }, []);
 
-  const sortedProjects = useMemo(
-    () => [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8),
-    [projects],
+  const sortedScripts = useMemo(
+    () => [...scripts].sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt))).slice(0, 8),
+    [scripts],
   );
 
   function placed(id: string, fallback: { x: number; y: number }) {
@@ -83,51 +101,43 @@ export function Studio({ projects, clusters, templates, activeProjectId, canvasP
     w: CLUSTER_W,
     h: CLUSTER_H,
   }));
-  const projectNodes = sortedProjects.map((project, index) => ({
-    project,
-    id: `project:${project.id}`,
-    ...placed(`project:${project.id}`, { x: 500, y: 86 + index * 126 }),
-    w: PROJECT_W,
-    h: PROJECT_H,
+  const scriptNodes = sortedScripts.map((script, index) => ({
+    script,
+    id: `script:${script.id}`,
+    ...placed(`script:${script.id}`, { x: 470, y: 86 + index * 132 }),
+    w: SCRIPT_W,
+    h: SCRIPT_H,
   }));
-  const scheduleNodes = sortedProjects.filter((project) => project.scheduledDate).slice(0, 6).map((project, index) => ({
-    project,
-    id: `schedule:${project.id}`,
-    ...placed(`schedule:${project.id}`, { x: 970, y: 120 + index * 150 }),
-    w: SCHEDULE_W,
-    h: SCHEDULE_H,
-  }));
+  // 排期节点取「所有已排期脚本」，不能只看最近 8 条：老脚本排了期也要出现在右列
+  const scheduleNodes = useMemo(
+    () => scripts
+      .filter((script) => schedules[script.id])
+      .sort((a, b) => schedules[a.id].date.localeCompare(schedules[b.id].date))
+      .slice(0, 8)
+      .map((script, index) => ({
+        script,
+        schedule: schedules[script.id],
+        id: `schedule:${script.id}`,
+        ...placed(`schedule:${script.id}`, { x: 950, y: 120 + index * 150 }),
+        w: SCHEDULE_W,
+        h: SCHEDULE_H,
+      })),
+    [scripts, schedules, positions],
+  );
 
-  const clusterIds = new Set(clusters.map((cluster) => cluster.id));
-  const hasFreeProject = sortedProjects.some((project) => !clusterIds.has(project.topic.id));
-  const freeHub = {
-    id: 'free',
-    ...placed('free', { x: 60, y: 120 + clusterNodes.length * 150 }),
-    w: CLUSTER_W,
-    h: CLUSTER_H,
-  };
-
-  const canvasH = Math.max(720, 180 + Math.max(clusterNodes.length + (hasFreeProject ? 1 : 0), projectNodes.length) * 150);
+  const canvasH = Math.max(720, 180 + Math.max(clusterNodes.length, scriptNodes.length) * 150);
 
   const boxes = new Map<string, Box>();
-  for (const node of [...clusterNodes, ...projectNodes, ...scheduleNodes, ...(hasFreeProject ? [freeHub] : [])]) {
+  for (const node of [...clusterNodes, ...scriptNodes, ...scheduleNodes]) {
     boxes.set(node.id, { x: node.x, y: node.y, w: node.w, h: node.h });
   }
 
   const lines: Line[] = [];
-  for (const node of projectNodes) {
-    const matched = clusterNodes.find((item) => item.cluster.id === node.project.topic.id);
-    const sourceId = matched ? matched.id : hasFreeProject ? 'free' : null;
-    const source = sourceId ? boxes.get(sourceId) : null;
-    const target = boxes.get(node.id);
-    if (!source || !target) continue;
-    lines.push({ id: `topic-${node.project.id}`, ...curve(source, target), dashed: !matched });
-  }
   for (const node of scheduleNodes) {
-    const source = boxes.get(`project:${node.project.id}`);
+    const source = boxes.get(`script:${node.script.id}`);
     const target = boxes.get(node.id);
     if (!source || !target) continue;
-    lines.push({ id: `schedule-${node.project.id}`, ...curve(source, target), blue: true });
+    lines.push({ id: `schedule-${node.script.id}`, ...curve(source, target), blue: true });
   }
 
   const customLines = canvasEdges.flatMap((edge) => {
@@ -146,8 +156,7 @@ export function Studio({ projects, clusters, templates, activeProjectId, canvasP
     return `M ${x1} ${y1} C ${x1 + 60} ${y1}, ${linking.toX - 60} ${linking.toY}, ${linking.toX} ${linking.toY}`;
   })();
 
-  const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
-  const scheduledCount = projects.filter((project) => project.scheduledDate).length;
+  const scheduledCount = Object.keys(schedules).length;
 
   function setNodePosition(id: string, x: number, y: number) {
     const next = { ...positionsRef.current, [id]: { x, y } };
@@ -223,17 +232,15 @@ export function Studio({ projects, clusters, templates, activeProjectId, canvasP
     <section className="mx-auto max-w-[1560px]">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-          <h1 className="text-[13px] font-semibold tracking-tight text-ink">近期选题、脚本与排期</h1>
+          <h1 className="text-[13px] font-semibold tracking-tight text-ink">话题、脚本库与排期</h1>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted">
-            <span className="inline-flex items-center gap-1.5"><span className="inline-block h-px w-5 bg-[#9fb3d8]" />话题 → 脚本</span>
-            <span className="inline-flex items-center gap-1.5"><span className="inline-block h-px w-5 border-t border-dashed border-[#9fb3d8]" />自由选题 / 作品改造</span>
+            <span className="inline-flex items-center gap-1.5"><span className="inline-block h-px w-5 bg-[#9fb3d8]" />话题（素材组）</span>
             <span className="inline-flex items-center gap-1.5"><span className="inline-block h-px w-5 bg-brand" />脚本 → 排期</span>
-            <span className="text-muted">拖动卡片移动 · 从右侧圆点拖出连线</span>
+            <span>拖动卡片移动 · 从右侧圆点拖出连线</span>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="hidden text-[11px] text-muted md:inline">{projects.length} 个脚本 · {clusters.length} 个话题 · {scheduledCount} 个已排期</span>
-          {activeProject && <button type="button" className="btn-secondary" onClick={() => onOpenProject(activeProject)}>打开当前脚本</button>}
+          <span className="hidden text-[11px] text-muted md:inline">{scripts.length} 个脚本 · {clusters.length} 个话题 · {scheduledCount} 个已排期</span>
           <div className="flex items-center overflow-hidden rounded-md border border-line bg-white text-[12px]">
             <button type="button" aria-label="缩小画布" className="h-8 w-8 text-muted hover:bg-[#f2f4f7] hover:text-ink" onClick={() => setZoom((value) => Math.max(0.6, Math.round((value - 0.1) * 10) / 10))}>−</button>
             <span className="num w-12 text-center text-muted">{Math.round(zoom * 100)}%</span>
@@ -243,6 +250,8 @@ export function Studio({ projects, clusters, templates, activeProjectId, canvasP
         </div>
       </div>
 
+      {error && <p className="mb-2 text-[11.5px] text-red-600">{error}</p>}
+
       <div
         ref={viewportRef}
         className="relative overflow-auto rounded-xl border border-line bg-white"
@@ -250,9 +259,9 @@ export function Studio({ projects, clusters, templates, activeProjectId, canvasP
       >
         <div style={{ width: CANVAS_W * zoom, height: canvasH * zoom }}>
           <div ref={canvasRef} className="relative" style={{ width: CANVAS_W, height: canvasH, transform: `scale(${zoom})`, transformOrigin: 'top left' }}>
-            <div className="absolute left-[60px] top-[76px] text-[11px] font-medium tracking-wide text-muted">话题 / 热词</div>
-            <div className="absolute left-[500px] top-[50px] text-[11px] font-medium tracking-wide text-muted">脚本草稿</div>
-            <div className="absolute left-[970px] top-[76px] text-[11px] font-medium tracking-wide text-muted">拍摄排期</div>
+            <div className="absolute left-[60px] top-[76px] text-[11px] font-medium tracking-wide text-muted">话题 / 素材组</div>
+            <div className="absolute left-[470px] top-[50px] text-[11px] font-medium tracking-wide text-muted">脚本库（真实生成）</div>
+            <div className="absolute left-[950px] top-[76px] text-[11px] font-medium tracking-wide text-muted">拍摄排期</div>
 
             <svg className="pointer-events-none absolute inset-0" width={CANVAS_W} height={canvasH} aria-hidden="true">
               {lines.map((line) => (
@@ -310,45 +319,25 @@ export function Studio({ projects, clusters, templates, activeProjectId, canvasP
               </div>
             ))}
 
-            {hasFreeProject && (
-              <div className="group absolute select-none" data-node-id={freeHub.id} style={{ left: freeHub.x, top: freeHub.y, width: freeHub.w, height: freeHub.h }}>
-                <button
-                  type="button"
-                  onPointerDown={(event) => startNodeDrag(event, freeHub.id, freeHub.x, freeHub.y, freeHub.w, freeHub.h)}
-                  onClick={() => navigate(onGoCreate)}
-                  className="flex h-full w-full touch-none flex-col justify-center rounded-xl border border-dashed border-[#b9c6da] bg-[#f9fbff] p-3 text-left transition hover:border-brand hover:bg-white"
-                >
-                  <span className="text-[12px] font-medium text-ink">自由选题 / 作品改造</span>
-                  <span className="mt-1 text-[11px] leading-5 text-muted">来自一句话入口或爆款拆解的脚本先放在这里，去创作可新建。</span>
-                </button>
-                <span
-                  role="button"
-                  aria-label="从自由选题拖出连线"
-                  title="拖到另一个节点建立连线"
-                  onPointerDown={(event) => startLink(event, freeHub.id)}
-                  className="absolute -right-2 top-1/2 z-10 h-4 w-4 -translate-y-1/2 cursor-crosshair rounded-full border-2 border-white bg-brand opacity-60 shadow transition group-hover:opacity-100"
-                />
-              </div>
-            )}
-
-            {projectNodes.map((node) => {
-              const template = templates.find((item) => item.id === node.project.templateId);
+            {scriptNodes.map((node) => {
+              const first = node.script.candidates[0];
               return (
                 <div key={node.id} className="group absolute select-none" data-node-id={node.id} style={{ left: node.x, top: node.y, width: node.w, height: node.h }}>
                   <button
                     type="button"
                     onPointerDown={(event) => startNodeDrag(event, node.id, node.x, node.y, node.w, node.h)}
-                    onClick={() => navigate(() => onOpenProject(node.project))}
+                    onClick={() => navigate(() => onOpenScript(node.script.id))}
                     className="flex h-full w-full touch-none flex-col rounded-xl border border-line bg-white p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#9fb3d8] hover:shadow-md"
                   >
                     <div className="flex items-center justify-between gap-2 text-[10px] text-muted">
-                      <span className="rounded bg-[#eef2ff] px-1.5 py-0.5 text-brand">脚本 · {statusNames[node.project.status]}</span>
-                      <span className="truncate">{template?.name ?? '未命名模板'}</span>
+                      <span className="rounded bg-[#eef2ff] px-1.5 py-0.5 text-brand">脚本 · {node.script.candidateCount} 版</span>
+                      <span className="truncate">{first?.verdict ? `核查 ${first.verdict}` : '未核查'}</span>
                     </div>
-                    <div className="mt-1.5 line-clamp-2 text-[13px] font-medium leading-5">{projectTitle(node.project)}</div>
+                    <div className="mt-1.5 line-clamp-1 text-[13px] font-medium leading-5">{scriptTitle(node.script)}</div>
+                    <div className="mt-0.5 line-clamp-1 text-[11px] text-muted">方法：{first?.cardTitle ?? '—'}</div>
                     <div className="mt-auto flex items-center justify-between text-[10px] text-muted">
-                      <span>{node.project.topic.motif}</span>
-                      <span>更新 {formatDateTime(node.project.updatedAt).slice(5, 16)}</span>
+                      <span>{new Date(node.script.savedAt).toLocaleDateString()}</span>
+                      <span>点击打开脚本库</span>
                     </div>
                   </button>
                   <span
@@ -367,15 +356,15 @@ export function Studio({ projects, clusters, templates, activeProjectId, canvasP
                 <button
                   type="button"
                   onPointerDown={(event) => startNodeDrag(event, node.id, node.x, node.y, node.w, node.h)}
-                  onClick={() => navigate(() => onOpenProject(node.project))}
+                  onClick={() => navigate(onOpenCalendar)}
                   className="flex h-full w-full touch-none flex-col rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
                 >
                   <div className="flex items-center justify-between gap-2 text-[10px]">
-                    <span className="rounded bg-white px-1.5 py-0.5 text-blue-700">{node.project.scheduledDate}</span>
-                    <span className="text-blue-700/70">{statusNames[node.project.status]}</span>
+                    <span className="rounded bg-white px-1.5 py-0.5 text-blue-700">{node.schedule.date}</span>
+                    <span className="text-blue-700/70">{node.schedule.status === 'shot' ? '已拍' : '待拍'}</span>
                   </div>
-                  <div className="mt-1.5 line-clamp-2 text-[13px] font-medium leading-5 text-ink">{projectTitle(node.project)}</div>
-                  <div className="mt-auto text-[10px] text-blue-700/60">{node.project.topic.motif} · 点击打开脚本</div>
+                  <div className="mt-1.5 line-clamp-2 text-[13px] font-medium leading-5 text-ink">{scriptTitle(node.script)}</div>
+                  <div className="mt-auto line-clamp-1 text-[10px] text-blue-700/60">点击去拍摄日历调整排期</div>
                 </button>
                 <span
                   role="button"
@@ -387,10 +376,18 @@ export function Studio({ projects, clusters, templates, activeProjectId, canvasP
               </div>
             ))}
 
-            {projectNodes.length === 0 && (
-              <div className="absolute left-[500px] top-[220px] w-[420px] rounded-xl border border-dashed border-line bg-white p-6 text-center">
+            {scheduleNodes.length === 0 && (
+              <div className="absolute left-[950px] top-[120px] w-[280px] rounded-xl border border-dashed border-line bg-white/90 p-4 text-center">
+                <div className="text-[12.5px] font-medium">还没有排期</div>
+                <p className="mt-1 text-[11.5px] leading-5 text-muted">在拍摄日历里把脚本拖到某一天，排期卡会出现在这里。</p>
+                <button type="button" className="btn-primary mt-2.5" onClick={onOpenCalendar}>去拍摄日历排期</button>
+              </div>
+            )}
+
+            {scriptNodes.length === 0 && (
+              <div className="absolute left-[470px] top-[220px] w-[420px] rounded-xl border border-dashed border-line bg-white p-6 text-center">
                 <div className="text-[13px] font-medium">还没有脚本</div>
-                <p className="mt-1 text-[12px] text-muted">从一句话入口或爆款池采用一个结构，脚本就会出现在这张画布上。</p>
+                <p className="mt-1 text-[12px] text-muted">去「方法工作台 → 按方法生成」跑一次，真实的脚本和方法卡会出现在这里。</p>
                 <button type="button" className="btn-primary mt-3" onClick={onGoCreate}>去创作</button>
               </div>
             )}

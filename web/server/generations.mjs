@@ -43,9 +43,9 @@ export function saveGeneration(result) {
   return record;
 }
 
-/** 只返回摘要，列表用 */
+/** 只返回摘要，列表用（回收站里的不出现） */
 export function listGenerations() {
-  return readAll().map((g) => ({
+  return readAll().filter((g) => !g.deletedAt).map((g) => ({
     id: g.id,
     savedAt: g.savedAt,
     topic: g.input?.topic ?? null,
@@ -59,13 +59,14 @@ export function listGenerations() {
       verdict: c.review?.verdict ?? null,
       issueCount: c.review?.issues?.length ?? 0,
       totalChars: c.script?.totalChars ?? null,
+      durationSec: c.shots?.totalDurationSec ?? null,
       error: c.error ?? null,
     })),
   }));
 }
 
 export function getGeneration(id) {
-  return readAll().find((g) => g.id === id) ?? null;
+  return readAll().find((g) => g.id === id && !g.deletedAt) ?? null;
 }
 
 /** 把一次重复生成对比挂到记录上，便于回看 */
@@ -78,10 +79,101 @@ export function attachComparison(id, comparison) {
   return items[index];
 }
 
+/** 软删除：先放进回收站，可恢复 */
 export function deleteGeneration(id) {
+  const items = readAll();
+  const index = items.findIndex((g) => g.id === id);
+  if (index < 0) return false;
+  if (!items[index].deletedAt) items[index].deletedAt = new Date().toISOString();
+  writeAll(items);
+  return true;
+}
+
+/** 回收站列表 */
+export function listTrash() {
+  return readAll()
+    .filter((g) => g.deletedAt)
+    .map((g) => ({
+      id: g.id,
+      deletedAt: g.deletedAt,
+      savedAt: g.savedAt,
+      topic: g.input?.topic ?? null,
+      audience: g.input?.audience ?? null,
+      candidateCount: g.candidates?.length ?? 0,
+      model: g.model ?? null,
+    }))
+    .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
+}
+
+/** 从回收站恢复 */
+export function restoreGeneration(id) {
+  const items = readAll();
+  const index = items.findIndex((g) => g.id === id && g.deletedAt);
+  if (index < 0) return false;
+  delete items[index].deletedAt;
+  writeAll(items);
+  return true;
+}
+
+/** 彻底删除一条 */
+export function purgeGeneration(id) {
   const items = readAll();
   const next = items.filter((g) => g.id !== id);
   if (next.length === items.length) return false;
   writeAll(next);
   return true;
+}
+
+/** 清空回收站 */
+export function emptyTrash() {
+  const items = readAll();
+  const next = items.filter((g) => !g.deletedAt);
+  const removed = items.length - next.length;
+  writeAll(next);
+  return removed;
+}
+
+/** 给旧记录补上分镜稿 */
+export function applyCandidateShots(id, list) {
+  const items = readAll();
+  const index = items.findIndex((g) => g.id === id);
+  if (index < 0) return null;
+  const gen = items[index];
+  for (const item of list) {
+    const candidate = gen.candidates?.[item.index];
+    if (candidate) candidate.shots = item.shots;
+  }
+  gen.shotsAt = new Date().toISOString();
+  writeAll(items);
+  return gen;
+}
+
+/** 保存编辑后的脚本：只允许改 blocks 的文字与画面，不能改结构 */
+export function updateCandidateScript(id, candidateIndex, blocks) {
+  const items = readAll();
+  const index = items.findIndex((g) => g.id === id);
+  if (index < 0) return null;
+  const gen = items[index];
+  const candidate = gen.candidates?.[candidateIndex];
+  if (!candidate?.script) return null;
+  let changed = 0;
+  const nextBlocks = candidate.script.blocks.map((b, i) => {
+    const patch = blocks.find((x) => x.index === i);
+    if (!patch) return b;
+    const text = typeof patch.text === 'string' ? patch.text : b.text;
+    const shot = typeof patch.shot === 'string' ? patch.shot : b.shot;
+    if (text === b.text && shot === b.shot) return b;
+    changed++;
+    const chars = text.replace(/\\s/g, '').length;
+    return { ...b, text, shot, chars };
+  });
+  const total = nextBlocks.reduce((a, b) => a + (b.chars ?? 0), 0) || 1;
+  candidate.script.blocks = nextBlocks.map((b) => ({ ...b, ratio: Math.round(((b.chars ?? 0) / total) * 1000) / 1000 }));
+  candidate.script.totalChars = total;
+  if (changed > 0) {
+    gen.editedAt = new Date().toISOString();
+    gen.editedCount = (gen.editedCount ?? 0) + changed;
+    writeAll(items);
+  }
+  return { changed, generation: gen };
 }

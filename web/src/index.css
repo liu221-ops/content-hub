@@ -11,6 +11,11 @@ body,
 :root {
   --brand: 93 127 255;
   --brand-soft: 125 160 255;
+  /* 浅色主题的语义色 */
+  --ink: 17 17 17;
+  --muted: 107 114 128;
+  --line: 238 238 238;
+  --card: 250 250 250;
 }
 
 html {
@@ -64,6 +69,14 @@ html[data-density='compact'] .section-panel {
   color: #e8edf4;
 }
 
+/* 深色主题的语义色：text-ink/85 之类的透明度变体由 CSS 变量统一生效 */
+[data-theme='dark'] {
+  --ink: 232 237 244;
+  --muted: 142 154 171;
+  --line: 42 51 64;
+  --card: 27 34 44;
+}
+
 /* 深色主题下把常用浅色工具类统一映射到深色表面，避免逐页改样式 */
 [data-theme='dark'] .bg-white { background-color: #171d26; }
 [data-theme='dark'] .bg-white\/95 { background-color: rgba(16, 20, 27, 0.95); }
@@ -72,6 +85,12 @@ html[data-density='compact'] .section-panel {
 [data-theme='dark'] .bg-\[\#f2f4f7\] { background-color: #222b38; }
 [data-theme='dark'] .bg-\[\#eef2ff\] { background-color: rgba(93, 127, 255, 0.16); }
 [data-theme='dark'] .bg-\[\#f9fbff\] { background-color: #1b222c; }
+[data-theme='dark'] .bg-\[\#f4f6f9\] { background-color: #222b38; }
+[data-theme='dark'] .bg-\[\#f5f6f8\] { background-color: #222b38; }
+[data-theme='dark'] .bg-\[\#eef1f5\] { background-color: #2a3340; }
+[data-theme='dark'] .bg-\[\#fafbfc\] { background-color: #1b222c; }
+[data-theme='dark'] .hover\:bg-\[\#fafbfc\]:hover { background-color: #212a35; }
+[data-theme='dark'] .text-\[\#4c51bf\] { color: #b9c8ff; }
 [data-theme='dark'] .bg-blue-50 { background-color: rgba(93, 127, 255, 0.14); }
 [data-theme='dark'] .bg-blue-50\/70 { background-color: rgba(93, 127, 255, 0.12); }
 [data-theme='dark'] .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.14); }
@@ -97,6 +116,33 @@ html[data-density='compact'] .section-panel {
 [data-theme='dark'] .hover\:bg-\[\#fafafa\]:hover { background-color: #212a35; }
 [data-theme='dark'] .hover\:border-gray-300:hover { border-color: #3a465a; }
 [data-theme='dark'] .hover\:bg-white:hover { background-color: #1b222c; }
+[data-theme='dark'] .bg-white\/90 { background-color: rgba(16, 20, 27, 0.9); }
+[data-theme='dark'] .hover\:bg-white\/60:hover { background-color: rgba(255, 255, 255, 0.06); }
+
+/* 浅色主题 */
+[data-theme='light'] body {
+  background: #f7f8fa;
+}
+
+/* 创作首页按深色设计的，浅色主题下把白字 / 白描边 / 半透明白底映射回深色系 */
+[data-theme='light'] .home-scope .text-white { color: #111827; }
+[data-theme='light'] .home-scope [class*='text-white/'] { color: rgba(17, 24, 39, 0.62); }
+[data-theme='light'] .home-scope [class*='border-white/'] { border-color: rgba(17, 24, 39, 0.12); }
+[data-theme='light'] .home-scope .bg-white\/\[0\.03\],
+[data-theme='light'] .home-scope .bg-white\/\[0\.04\],
+[data-theme='light'] .home-scope .bg-white\/\[0\.06\],
+[data-theme='light'] .home-scope .bg-white\/\[0\.07\] {
+  background-color: #ffffff;
+}
+[data-theme='light'] .home-scope .bg-white\/15 { background-color: rgba(17, 24, 39, 0.08); }
+[data-theme='light'] .home-scope .bg-\[\#171d26\] { background-color: #ffffff; }
+[data-theme='light'] .home-scope .hover\:bg-white\/\[0\.06\]:hover,
+[data-theme='light'] .home-scope .hover\:bg-white\/\[0\.12\]:hover { background-color: rgba(17, 24, 39, 0.05); }
+[data-theme='light'] .home-scope .hover\:border-white\/25:hover,
+[data-theme='light'] .home-scope .hover\:border-white\/30:hover { border-color: rgba(17, 24, 39, 0.25); }
+[data-theme='light'] .home-scope .placeholder\:text-white\/35::placeholder { color: rgba(17, 24, 39, 0.35); }
+/* 图片上的黑色字幕条保持白字 */
+[data-theme='light'] .home-scope .bg-black\/55 [class*='text-white'] { color: rgba(255, 255, 255, 0.9); }
 
 @layer components {
   .side-nav { @apply flex items-center gap-3 rounded-[9px] px-3 py-2.5 text-left text-[#a8b1bf] hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-35; }
@@ -133,3 +179,7 @@ html[data-density='compact'] .section-panel {
 .pool-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
+
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.marquee-track { display: flex; gap: 8px; width: max-content; animation: marquee 40s linear infinite; }
+.marquee-track:hover { animation-play-state: paused; }

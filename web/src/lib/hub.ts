@@ -97,6 +97,29 @@ export const saveMediaQuota = (gb: number) => req('/media/quota', { method: 'PUT
 export const clearMediaCache = () => req('/media/cache/clear', { method: 'POST', body: '{}' });
 export const getAccessStatus = () => req('/access/status');
 
+/* ---------- 一句话入口的 AI 能力 ---------- */
+export type AiStatus = { configured: boolean; model?: string; baseUrl?: string; name?: string | null };
+export type AiSuggestion = {
+  ok: boolean;
+  model?: string;
+  intent?: string;
+  topics: { title: string; angle: string }[];
+  keywords: string[];
+  similarQuery: string;
+  accountHint: string;
+};
+
+export const getAiStatus = () => reqLocal<AiStatus>('/api/ai/status');
+export const testAi = () =>
+  reqLocal<{ ok: boolean; ms?: number; model?: string; reply?: string; error?: string }>('/api/ai/test', { method: 'POST', body: '{}' });
+/** 一句话 → 选题 / 相似爆款检索词 / 目标账号方向（服务端调模型） */
+export const suggestByAi = (intent: string, hotWords: string[] = []) =>
+  reqLocal<AiSuggestion>('/api/ai/suggest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ intent, hotWords }),
+  });
+
 /* ---------- 设置（写） ---------- */
 export type EndpointInput = {
   id?: string;
@@ -148,6 +171,8 @@ async function reqLocal<T = unknown>(path: string, options: ReqOptions = {}): Pr
 }
 
 export const getStatsOverview = () => reqLocal('/api/stats/overview');
+/** 样本热词：已拆解视频屏上文字的高频词 */
+export const getHotWords = (limit = 24) => reqLocal(`/api/stats/hot-words?limit=${limit}`);
 export const getStructureBank = (accountId?: number) =>
   reqLocal('/api/stats/structure-bank' + (accountId ? `?accountId=${accountId}` : ''));
 export const getPatternBank = (accountId?: number) =>
@@ -161,7 +186,14 @@ export const buildMethodCards = () => reqLocal('/api/method-cards/build');
 
 /* ---------- 按方法生成 ---------- */
 export const generateScript = (input: {
-  topic: string; audience?: string; style?: string; lengthWords?: number; candidates?: number;
+  topic: string; audience?: string; style?: string; lengthWords?: number; candidates?: number; cardIds?: string[];
+  /** 话题下勾选的素材：作为唯一可引用的事实来源传进模型 */
+  materials?: { title: string; platform?: string; note?: string }[];
+  /** 设置页的账号定位：语气/禁忌词/时长/平台等直接作为生成约束 */
+  profile?: {
+    domain: string; audience: string; tone: string; platforms: string[];
+    defaultDuration: string; speakingRate: string; cadence: string; cta: string; banned: string[];
+  };
 }) => reqLocal('/api/generate', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -182,19 +214,52 @@ export type GenerationSummary = {
     verdict: string | null;
     issueCount: number;
     totalChars: number | null;
+    durationSec?: number | null;
     error: string | null;
   }[];
 };
 
 export const listGenerations = () => reqLocal('/api/generations');
 export const getGeneration = (id: string) => reqLocal(`/api/generations/${encodeURIComponent(id)}`);
+/** 删除 = 移入回收站 */
 export const deleteGeneration = (id: string) => reqLocal(`/api/generations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+/** 重建方法卡：从 crawler 最新拆解报告重新归纳（会保留已补充的标签/画面） */
+export const rebuildMethodCards = () => reqLocal('/api/method-cards/build', { method: 'POST' });
+
+/** 给旧记录补分镜稿（时间码/景别/画面/口播） */
+export const generateShots = (id: string) => reqLocal(`/api/generations/${encodeURIComponent(id)}/shots`, { method: 'POST' });
+
+export type TrashItem = {
+  id: string;
+  deletedAt: string;
+  savedAt: string;
+  topic: string | null;
+  audience: string | null;
+  candidateCount: number;
+  model: string | null;
+};
+/** 回收站：目前收纳被删除的生成记录 / 脚本 */
+export const listTrash = () => reqLocal('/api/trash') as Promise<{ items: TrashItem[] }>;
+export const restoreGeneration = (id: string) => reqLocal(`/api/trash/${encodeURIComponent(id)}/restore`, { method: 'POST' });
+export const purgeGeneration = (id: string) => reqLocal(`/api/trash/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const emptyTrash = () => reqLocal('/api/trash', { method: 'DELETE' }) as Promise<{ removed: number }>;
 
 /** 同条件重复生成对比 */
 export const repeatGeneration = (generationId: string, times = 2) => reqLocal('/api/generate/repeat', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ generationId, times }),
+});
+
+/** 保存编辑后的脚本块 */
+export const updateCandidateScript = (
+  generationId: string,
+  candidateIndex: number,
+  blocks: { index: number; text?: string; shot?: string }[],
+) => reqLocal(`/api/generations/${encodeURIComponent(generationId)}/candidates/${candidateIndex}`, {
+  method: 'PATCH',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ blocks }),
 });
 
 /* ---------- 反馈标注 ---------- */export type FeedbackItem = {

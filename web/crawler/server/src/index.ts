@@ -4,6 +4,8 @@ import { loadAccess } from './access/store';
 import { stopChrome } from './collectors/chrome';
 import { localUrl, startServer, stopServer } from './http/server';
 import { logger } from './logger';
+import { enqueueMonitoringDownloads } from './media/queue';
+import { resetStaleDownloads } from './db/repo';
 import { isPortFree, lanAddresses } from './net';
 import { startDetailScheduler, stopDetailScheduler } from './monitoring/detailQueue';
 
@@ -19,6 +21,11 @@ async function main(): Promise<void> {
 
   await startServer();
   startDetailScheduler();
+
+  // 队列是内存态，重启后要自己接上：先把上次中断的 downloading 复位，再补跑未缓存的作品
+  const reset = resetStaleDownloads();
+  const queued = enqueueMonitoringDownloads();
+  if (reset > 0 || queued > 0) logger.info('media queue resumed', { reset, queued });
 
   logger.info('server started', {
     url: localUrl(),

@@ -14,6 +14,8 @@ const JITTER_MAX_MS = 9_000;
 const BLOCK_COOLDOWN_MS = 15 * 60_000;
 const COOLDOWN_POLL_MS = 5_000;
 const TICK_MS = 10 * 60_000;
+/** 每轮最多排这么多条，避免一次把整个监控列表排进队列、连续弹窗十几分钟 */
+const MAX_PER_TICK = 3;
 
 const queue: number[] = [];
 let working = false;
@@ -47,6 +49,8 @@ export function enqueueDueDetailUpdates(now = Date.now()): number {
   const policy = monitoringPolicy();
   let queued = 0;
   for (const item of listMonitoredItems()) {
+    // 一次最多排这么多：67 条一次全排进去，会连着弹十几分钟窗口
+    if (queued >= MAX_PER_TICK) break;
     if (!isDetailDue({ lastDetailAt: item.last_detail_at, like: item.like_count, policy, now })) continue;
     if (enqueueDetail(item.id)) queued += 1;
   }
@@ -61,8 +65,25 @@ export function detailQueueState(): { queued: number; working: boolean; blockedU
   };
 }
 
+/**
+ * 自动刷新详情的开关。
+ *
+ * 默认关闭：打开后每 10 分钟会拉起一个**有头** Chrome 去抓抖音详情，
+ * 只要服务在跑就会不停弹窗（实测 67 条作品全在监控状态，等于每 10 分钟弹一次）。
+ * 想开就设环境变量 SOCIAL_HUB_AUTO_DETAIL=1。
+ */
+export function autoDetailEnabled(): boolean {
+  return process.env.SOCIAL_HUB_AUTO_DETAIL === '1';
+}
+
 export function startDetailScheduler(): void {
   if (timer) return;
+  if (!autoDetailEnabled()) {
+    logger.info('detail scheduler disabled', {
+      hint: '自动刷新默认关闭，它会定时拉起 Chrome 打开抖音；需要时设 SOCIAL_HUB_AUTO_DETAIL=1',
+    });
+    return;
+  }
   enqueueDueDetailUpdates();
   timer = setInterval(() => enqueueDueDetailUpdates(), TICK_MS);
   logger.info('detail scheduler started', { tickMs: TICK_MS });

@@ -2,10 +2,8 @@
 // 服务没启动时降级到 localStorage，保证页面仍可用。
 import { accountSeed, clusterSeeds, materialSeeds } from '../data/entities';
 import type { AppState, WorkCard } from '../data/entities';
-import type { Template } from '../types';
-import { ipProfile, seedTemplates } from '../data/mock';
+import { ipProfile } from '../data/mock';
 import { works as seedWorks } from '../data/works';
-import { withDemoPlans } from '../data/demoPlans';
 
 const LOCAL_KEY = 'content-hub:v1:app-state';
 
@@ -18,11 +16,10 @@ export const defaultState: AppState = {
   },
   materials: materialSeeds.map((material) => ({ ...material, metrics: { ...material.metrics } })),
   workCards: seedWorks,
-  templates: seedTemplates,
   clusters: clusterSeeds,
+  schedules: {},
+  trash: [],
   decisions: [],
-  projects: withDemoPlans([]),
-  activeProjectId: null,
   weekPlans: {},
   canvasPositions: {},
   canvasEdges: [],
@@ -51,19 +48,6 @@ function mergeWorkCards(stored: WorkCard[]): WorkCard[] {
   return missing.length ? [...stored, ...missing] : stored;
 }
 
-function mergeTemplates(stored: Template[]): Template[] {
-  const valid = stored.filter((template) => template?.id && template.name && Array.isArray(template.fields) && template.fields.length > 0);
-  const seedById = new Map(seedTemplates.map((template) => [template.id, template]));
-  // 旧存档里的内置模板没有骨架字段，补齐后再展示
-  const merged = valid.map((template) => {
-    const seed = seedById.get(template.id);
-    return seed?.skeletons && !template.skeletons ? { ...template, skeletons: seed.skeletons } : template;
-  });
-  const known = new Set(merged.map((template) => template.id));
-  const missing = seedTemplates.filter((template) => !known.has(template.id));
-  return merged.length === 0 ? seedTemplates : [...merged, ...missing];
-}
-
 function normalize(input: unknown): AppState {
   const raw = (input ?? {}) as Partial<AppState>;
   const profile = (raw.profile ?? {}) as Partial<AppState['profile']>;
@@ -82,11 +66,12 @@ function normalize(input: unknown): AppState {
     },
     materials: Array.isArray(raw.materials) ? raw.materials : defaultState.materials,
     workCards: Array.isArray(raw.workCards) ? mergeWorkCards(raw.workCards) : defaultState.workCards,
-    templates: Array.isArray(raw.templates) ? mergeTemplates(raw.templates) : defaultState.templates,
     clusters: Array.isArray(raw.clusters) ? raw.clusters : defaultState.clusters,
+    schedules: raw.schedules && typeof raw.schedules === 'object' && !Array.isArray(raw.schedules) ? raw.schedules : {},
+    trash: Array.isArray(raw.trash)
+      ? (raw.trash as unknown as { kind?: string }[]).filter((entry) => entry?.kind !== 'template') as AppState['trash']
+      : [],
     decisions: Array.isArray(raw.decisions) ? raw.decisions : [],
-    projects: withDemoPlans(Array.isArray(raw.projects) ? raw.projects : []),
-    activeProjectId: typeof raw.activeProjectId === 'string' ? raw.activeProjectId : null,
     weekPlans: raw.weekPlans && typeof raw.weekPlans === 'object' ? raw.weekPlans : {},
     canvasPositions: raw.canvasPositions && typeof raw.canvasPositions === 'object' ? raw.canvasPositions : {},
     canvasEdges: Array.isArray(raw.canvasEdges) ? raw.canvasEdges : [],

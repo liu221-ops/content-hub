@@ -32,10 +32,11 @@ export async function isChromeRunning(): Promise<boolean> {
   return (await connect()) !== null;
 }
 
-export async function ensureChrome(site = 'douyin'): Promise<Browser> {
+export async function ensureChrome(site = 'douyin', opts: { visible?: boolean } = {}): Promise<Browser> {
   const existing = await connect();
   if (existing) {
     activeSite ??= site;
+    if (opts.visible) await showChromeWindow(existing);
     return existing;
   }
 
@@ -51,6 +52,9 @@ export async function ensureChrome(site = 'douyin'): Promise<Browser> {
       '--no-first-run',
       '--no-default-browser-check',
       '--window-size=1280,900',
+      // 平时挪到屏幕外：这个 Chrome 是采集专用的，每条详情抓取都会抢焦点。
+      // 需要扫码登录/过验证码时由 showChromeWindow() 拉回可见区域。
+      opts.visible ? '--window-position=60,60' : '--window-position=-32000,-32000',
       'about:blank',
     ],
     { detached: true, stdio: 'ignore' },
@@ -62,12 +66,33 @@ export async function ensureChrome(site = 'douyin'): Promise<Browser> {
     const browser = await connect();
     if (browser) {
       activeSite = site;
-      logger.info('dedicated chrome launched', { site, executablePath });
+      logger.info('dedicated chrome launched', { site, executablePath, visible: Boolean(opts.visible) });
       return browser;
     }
     await sleep(CONNECT_INTERVAL_MS);
   }
   throw new Error('chrome_launch_failed');
+}
+
+// 把专用 Chrome 窗口从屏幕外挪回桌面并置顶，供用户扫码登录 / 过验证码。
+export async function showChromeWindow(browser?: Browser): Promise<void> {
+  try {
+    const target = browser ?? (await connect());
+    if (!target) return;
+    const session = await target.target().createCDPSession();
+    try {
+      const { windowId } = (await session.send('Browser.getWindowForTarget')) as { windowId: number };
+      await session.send('Browser.setWindowBounds', {
+        windowId,
+        bounds: { left: 60, top: 60, width: 1180, height: 880, windowState: 'normal' },
+      });
+    } finally {
+      await session.detach().catch(() => undefined);
+    }
+    logger.info('dedicated chrome brought on screen');
+  } catch (error) {
+    logger.warn('bring chrome on screen failed', { error: String(error) });
+  }
 }
 
 export function chromeSite(): string | null {
@@ -95,12 +120,21 @@ export function stopChrome(): void {
 let pageLock: Promise<unknown> = Promise.resolve();
 
 // Every page visit goes through one lock so the homepage queue, the detail queue and downloads never browse at once.
-export function withPage<T>(site: string, fn: (page: Page) => Promise<T>): Promise<T> {
+// 单次任务也必须有超时：页面卡住时 pageLock 会永远不释放，后面的采集/下载全部排队等死。
+const PAGE_TIMEOUT_MS = 120_000;
+
+export function withPage<T>(site: string, fn: (page: Page) => Promise<T>, timeoutMs = PAGE_TIMEOUT_MS): Promise<T> {
   const run = pageLock.then(async () => {
     const browser = await ensureChrome(site);
     const page = await browser.newPage();
     try {
-      return await fn(page);
+      let timer: NodeJS.Timeout | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('page_timeout')), timeoutMs);
+      });
+      return await Promise.race([fn(page), timeout]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
     } finally {
       await page.close().catch(() => undefined);
     }

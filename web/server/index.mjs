@@ -32,6 +32,9 @@ const methodEnrich = await import('./method-card-enrich.mjs');
 // 按方法生成脚本
 const generator = await import('./generate.mjs');
 
+// 一句话入口的模型能力（选题 / 相似爆款检索词 / 目标账号）
+const ai = await import('./ai.mjs');
+
 // 反馈标注
 const feedback = await import('./feedback.mjs');
 
@@ -758,6 +761,28 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      // 一句话入口的模型能力：状态 / 真连通性测试 / 选题与检索建议
+      if (pathname === '/api/ai/status') {
+        sendJson(res, 200, ai.aiStatus());
+        return;
+      }
+      if (pathname === '/api/ai/test' && req.method === 'POST') {
+        sendJson(res, 200, await ai.testAi());
+        return;
+      }
+      if (pathname === '/api/ai/suggest' && req.method === 'POST') {
+        let payload = {};
+        try { payload = JSON.parse(await readBody(req)); } catch { payload = {}; }
+        try {
+          sendJson(res, 200, await ai.suggestFromIntent(payload ?? {}));
+        } catch (err) {
+          const code = err?.code || 'suggest_failed';
+          const status = code === 'no_llm_config' ? 503 : code === 'intent_required' ? 400 : 502;
+          sendJson(res, status, { error: code, message: String(err?.message || err) });
+        }
+        return;
+      }
+
       // 结构银行与打分：直接读 crawler 的 SQLite（只读），不经过他的 HTTP 层
       if (pathname.startsWith('/api/stats/')) {
         if (!statsDbOk()) {
@@ -768,6 +793,10 @@ const server = http.createServer(async (req, res) => {
           const accountId = url.searchParams.get('accountId') ? Number(url.searchParams.get('accountId')) : undefined;
           if (pathname === '/api/stats/overview') {
             sendJson(res, 200, stats.overview());
+            return;
+          }
+          if (pathname === '/api/stats/hot-words') {
+            sendJson(res, 200, stats.hotWords(Number(url.searchParams.get('limit')) || 24));
             return;
           }
           if (pathname === '/api/stats/structure-bank') {
@@ -906,9 +935,68 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      // 回收站（目前收纳被删除的生成记录 / 脚本）
+      if (pathname === '/api/trash' || pathname.startsWith('/api/trash/')) {
+        try {
+          const restoreMatch = pathname.match(/^\/api\/trash\/([^/]+)\/restore$/);
+          if (req.method === 'POST' && restoreMatch) {
+            const ok = generations.restoreGeneration(decodeURIComponent(restoreMatch[1]));
+            sendJson(res, ok ? 200 : 404, { ok });
+            return;
+          }
+          if (req.method === 'GET' && pathname === '/api/trash') {
+            sendJson(res, 200, { items: generations.listTrash() });
+            return;
+          }
+          if (req.method === 'DELETE' && pathname === '/api/trash') {
+            sendJson(res, 200, { removed: generations.emptyTrash() });
+            return;
+          }
+          if (req.method === 'DELETE') {
+            const ok = generations.purgeGeneration(decodeURIComponent(pathname.replace('/api/trash/', '')));
+            sendJson(res, ok ? 200 : 404, { ok });
+            return;
+          }
+          sendJson(res, 405, { error: 'method_not_allowed' });
+        } catch (err) {
+          sendJson(res, 500, { error: 'trash_failed', message: String(err && err.message || err) });
+        }
+        return;
+      }
+
       // 历史生成记录
       if (pathname === '/api/generations' || pathname.startsWith('/api/generations/')) {
         try {
+          // 保存编辑后的脚本：PATCH /api/generations/:id/candidates/:index
+          const patchMatch = pathname.match(/^\/api\/generations\/([^/]+)\/candidates\/(\d+)$/);
+          if (req.method === 'PATCH' && patchMatch) {
+            let payload;
+            try { payload = JSON.parse(await readBody(req)); }
+            catch { sendJson(res, 400, { error: '请求体不是合法 JSON' }); return; }
+            const result = generations.updateCandidateScript(
+              decodeURIComponent(patchMatch[1]),
+              Number(patchMatch[2]),
+              Array.isArray(payload?.blocks) ? payload.blocks : [],
+            );
+            if (!result) { sendJson(res, 404, { error: 'generation_or_candidate_not_found' }); return; }
+            sendJson(res, 200, result);
+            return;
+          }
+          // 给旧记录补分镜稿：POST /api/generations/:id/shots
+          const shotsMatch = pathname.match(/^\/api\/generations\/([^/]+)\/shots$/);
+          if (req.method === 'POST' && shotsMatch) {
+            const gen = generations.getGeneration(decodeURIComponent(shotsMatch[1]));
+            if (!gen) { sendJson(res, 404, { error: 'generation_not_found' }); return; }
+            try {
+              const list = await generator.buildShotsForGeneration(gen);
+              const updated = generations.applyCandidateShots(gen.id, list);
+              sendJson(res, 200, updated);
+            } catch (err) {
+              const message = String(err && err.message || err);
+              sendJson(res, message === 'nothing_to_build' ? 400 : 500, { error: message });
+            }
+            return;
+          }
           if (req.method === 'GET') {
             const id = pathname.replace('/api/generations/', '');
             if (pathname !== '/api/generations' && id) {
@@ -1069,6 +1157,67 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// crawler 代码已并入本仓库（web/crawler）。默认由本服务托管启动，
+// 只跑 `npm run dev` / `npm run api` 就有 4780，不用再开第二个终端。
+// 如果 4780 已在运行（外部已起 / start:all），则跳过，不重复启动。
+const crawlerRoot = path.join(webRoot, 'crawler');
+
+function probePort(host, port, timeoutMs = 500) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host, port });
+    const done = (ok) => { socket.destroy(); resolve(ok); };
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+  });
+}
+
+let crawlerChild = null;
+function stopCrawler() {
+  if (!crawlerChild) return;
+  try { crawlerChild.kill(); } catch { /* ignore */ }
+  crawlerChild = null;
+}
+
+async function ensureCrawler() {
+  if (process.env.SKIP_CRAWLER === '1') return;
+  const hubBase = process.env.HUB_BASE || 'http://127.0.0.1:4780';
+  let port = 4780;
+  try { port = Number(new URL(hubBase).port || 4780); } catch { /* 保持默认 */ }
+  if (await probePort('127.0.0.1', port)) {
+    console.log(`[crawler] ${port} 已有服务在跑，跳过启动`);
+    return;
+  }
+  const tsxCli = path.join(crawlerRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+  if (!existsSync(tsxCli)) {
+    console.warn('[crawler] 采集端依赖未安装，跳过启动；需要时执行：cd crawler && npm install');
+    return;
+  }
+  const childEnv = { ...process.env };
+  // 和 web 共用同一份数据目录（hub-data-dir.txt / SOCIAL_HUB_DATA_DIR）
+  try {
+    const pointer = path.join(webRoot, 'hub-data-dir.txt');
+    if (!childEnv.SOCIAL_HUB_DATA_DIR && existsSync(pointer)) {
+      const raw = readFileSync(pointer, 'utf8').replace(/^\uFEFF/, '').trim();
+      if (raw && !raw.startsWith('#')) childEnv.SOCIAL_HUB_DATA_DIR = path.resolve(raw);
+    }
+  } catch { /* 忽略指针文件异常 */ }
+  crawlerChild = spawn(process.execPath, [tsxCli, 'server/src/index.ts'], {
+    cwd: crawlerRoot,
+    stdio: 'inherit',
+    env: childEnv,
+  });
+  crawlerChild.on('exit', (code) => {
+    if (code !== 0) console.warn(`[crawler] 退出 code=${code}，页面仍可查看已有数据`);
+    crawlerChild = null;
+  });
+  console.log(`[crawler] 已随服务启动（端口 ${port}）`);
+}
+
+await ensureCrawler();
+process.on('exit', stopCrawler);
+
 server.listen(PORT, () => {
   console.log(`[api] 本地数据服务 http://localhost:${PORT} · 数据文件 ${dataFile}`);
 });
@@ -1082,9 +1231,18 @@ if (process.argv.includes('--dev')) {
     child.on('exit', (code) => process.exit(code ?? 0));
     const shutdown = () => {
       child.kill();
+      stopCrawler();
       process.exit(0);
     };
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
   }
+} else {
+  // 非 dev 模式（npm run api / start:all）也要能整组停掉
+  const shutdown = () => {
+    stopCrawler();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }

@@ -1,9 +1,20 @@
 import { useEffect, useState } from 'react';
 import {
-  generateScript, listFeedback, addFeedback, listGenerations, getGeneration, deleteGeneration,
+  generateScript, getMethodCards, listFeedback, addFeedback, listGenerations, getGeneration, deleteGeneration,
   repeatGeneration,
   type FeedbackItem, type GenerationSummary,
 } from '../lib/hub';
+import type { Material, Profile, TopicCluster } from '../data/entities';
+
+type MethodCardLite = {
+  id: string;
+  title: string;
+  sampleCount?: number;
+  checkStatus?: string;
+  avgTransferability?: number;
+  topicTags?: string[];
+  framework?: string[];
+};
 
 type Setting = {
   topicType: string; audience: string; coreProblem: string;
@@ -21,6 +32,8 @@ type Candidate = {
   matchReason: string;
   sampleCount?: number;
   checkStatus?: string;
+  /** 生成后自查：命中了设置里的哪些禁忌词 */
+  bannedHits?: string[];
   script?: { blocks: Block[]; totalChars: number; missingMaterial: string[] };
   review?: { verdict: string; issues: ReviewIssue[] };
   error?: string;
@@ -37,15 +50,33 @@ type Result = {
   candidates: Candidate[];
 };
 
-export function Generator() {
-  const [topic, setTopic] = useState('');
-  const [audience, setAudience] = useState('');
+export function Generator({ initialTopic, embedded = false, clusters = [], materials = [], profile }: {
+  initialTopic?: string;
+  embedded?: boolean;
+  clusters?: TopicCluster[];
+  materials?: Material[];
+  profile?: Profile;
+} = {}) {
+  const [topic, setTopic] = useState(initialTopic ?? '');
+  const [clusterId, setClusterId] = useState('');
+  const [audience, setAudience] = useState(profile?.audience ?? '');
   const [lengthWords, setLengthWords] = useState('600');
-  const [want, setWant] = useState<'2' | '3'>('2');
+  const [cards, setCards] = useState<MethodCardLite[]>([]);
+  const [cardsState, setCardsState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [selectedCards, setSelectedCards] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [openIdx, setOpenIdx] = useState(0);
+
+  // 话题 → 素材：选中话题后把该话题下的素材作为唯一可引用的事实来源传给模型
+  const activeCluster = clusters.find((item) => item.id === clusterId) ?? null;
+  const clusterMaterials = activeCluster
+    ? activeCluster.materialIds
+        .map((id) => materials.find((material) => material.id === id))
+        .filter((material): material is Material => Boolean(material))
+        .map((material) => ({ title: material.title || material.url, platform: material.platform, note: material.note ?? '' }))
+    : [];
 
   // 反馈标注
   const [feedbackByCard, setFeedbackByCard] = useState<Record<string, FeedbackItem[]>>({});
@@ -91,6 +122,27 @@ export function Generator() {
 
   useEffect(() => { void loadHistory(); }, []);
 
+  useEffect(() => {
+    let alive = true;
+    getMethodCards()
+      .then((result) => {
+        if (!alive) return;
+        setCards((result as { cards?: MethodCardLite[] }).cards ?? []);
+        setCardsState('ready');
+      })
+      .catch(() => { if (alive) setCardsState('error'); });
+    return () => { alive = false; };
+  }, []);
+
+  function toggleCard(id: string) {
+    setSelectedCards((previous) => {
+      if (previous.includes(id)) return previous.filter((item) => item !== id);
+      if (previous.length >= 3) { setError('最多选 3 张方法卡'); return previous; }
+      setError(null);
+      return [...previous, id];
+    });
+  }
+
   const reopen = async (id: string) => {
     setError(null);
     try {
@@ -103,7 +155,7 @@ export function Generator() {
     }
   };
 
-  const removeHistory = async (id: string) => {    if (!window.confirm('删除这次生成记录？已写的标注会保留。')) return;
+  const removeHistory = async (id: string) => {    if (!window.confirm('删除这次生成记录？会移到回收站，标注保留。')) return;
     try {
       await deleteGeneration(id);
       await loadHistory();
@@ -155,8 +207,11 @@ export function Generator() {
     }
   };
 
+  useEffect(() => { if (initialTopic) setTopic(initialTopic); }, [initialTopic]);
+
   const run = async () => {
     if (!topic.trim()) { setError('先写一个话题'); return; }
+    if (!selectedCards.length) { setError('先在下面选 1–3 张方法卡'); return; }
     setBusy(true);
     setError(null);
     setResult(null);
@@ -165,7 +220,19 @@ export function Generator() {
         topic: topic.trim(),
         audience: audience.trim() || undefined,
         lengthWords: Number(lengthWords) || 600,
-        candidates: Number(want),
+        cardIds: selectedCards,
+        materials: clusterMaterials.length ? clusterMaterials : undefined,
+        profile: profile ? {
+          domain: profile.domain,
+          audience: profile.audience,
+          tone: profile.tone,
+          platforms: profile.platforms,
+          defaultDuration: profile.defaultDuration,
+          speakingRate: profile.speakingRate,
+          cadence: profile.cadence,
+          cta: profile.cta,
+          banned: profile.banned,
+        } : undefined,
       }) as Result;
       setResult(r);
       setOpenIdx(0);
@@ -179,14 +246,46 @@ export function Generator() {
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-4">
-      <div>
-        <h1 className="section-heading">按方法生成</h1>
-        <p className="mt-1 text-[12.5px] text-muted">
-          话题 → 内容设定 → 从方法库匹配 2–3 张卡 → 逐项约束写脚本 → 独立核查。一次约 1–2 分钟。
-        </p>
-      </div>
+      {!embedded && (
+        <div>
+          <h1 className="section-heading">按方法生成</h1>
+          <p className="mt-1 text-[12.5px] text-muted">
+            话题 → 内容设定 → 选 1–3 张方法卡 → 逐项约束写脚本 → 独立核查。一次约 1–2 分钟。
+          </p>
+        </div>
+      )}
 
       <div className="section-panel space-y-3">
+        {clusters.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            <span className="shrink-0 text-muted">从话题库带素材</span>
+            <select
+              className="h-8 min-w-0 flex-1 rounded-md border border-line bg-white px-2 text-[12px] outline-none focus:border-brand"
+              value={clusterId}
+              onChange={(e) => {
+                const id = e.target.value;
+                setClusterId(id);
+                const picked = clusters.find((item) => item.id === id);
+                if (picked) setTopic(picked.title);
+              }}
+            >
+              <option value="">不选（只按话题文字生成）</option>
+              {clusters.map((item) => (
+                <option key={item.id} value={item.id}>{item.title}（{item.materialIds.length} 条素材）</option>
+              ))}
+            </select>
+          </div>
+        )}
+        {activeCluster && (
+          <div className="rounded-md border border-line bg-[#fafbfc] px-2.5 py-2 text-[11.5px] leading-5 text-muted">
+            {activeCluster.note && <p>说明：{activeCluster.note}</p>}
+            {clusterMaterials.length ? (
+              <p>将参考 {clusterMaterials.length} 条素材：{clusterMaterials.map((item) => item.title).join('；').slice(0, 180)}</p>
+            ) : (
+              <p className="text-amber-700">这个话题下还没有素材，模型只能按话题文字写，内容容易空泛。</p>
+            )}
+          </div>
+        )}
         <label className="block text-[12px] text-muted">话题
           <textarea
             value={topic}
@@ -196,7 +295,7 @@ export function Generator() {
             className="mt-1 w-full rounded-md border border-line bg-white px-2.5 py-2 text-[13px] leading-6 outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
           />
         </label>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-[12px] text-muted">目标受众（选填）
             <input value={audience} onChange={(e) => setAudience(e.target.value)} placeholder="例如：日更的科技博主"
               className="mt-1 h-8 w-full rounded-md border border-line bg-white px-2 text-[12px] outline-none focus:border-brand" />
@@ -205,17 +304,61 @@ export function Generator() {
             <input value={lengthWords} onChange={(e) => setLengthWords(e.target.value)} type="number" min={150} max={2000}
               className="mt-1 h-8 w-full rounded-md border border-line bg-white px-2 text-[12px] outline-none focus:border-brand" />
           </label>
-          <label className="text-[12px] text-muted">候选数
-            <select value={want} onChange={(e) => setWant(e.target.value as '2' | '3')}
-              className="mt-1 h-8 w-full rounded-md border border-line bg-white px-2 text-[12px]">
-              <option value="2">2 版</option>
-              <option value="3">3 版</option>
-            </select>
-          </label>
         </div>
-        <div className="flex items-center gap-3">
-          <button type="button" className="btn-primary" disabled={busy} onClick={() => void run()}>
-            {busy ? '生成中…（约 1–2 分钟）' : '生成脚本'}
+
+        {profile && (
+          <div className="rounded-md border border-line bg-[#fafbfc] px-2.5 py-2 text-[11.5px] leading-5 text-muted">
+            按账号定位生成：{profile.domain || '未填领域'} · {profile.tone || '未填语气'}
+            {profile.banned.length > 0 && <> · 禁忌词 {profile.banned.length} 个</>}
+            {profile.defaultDuration && <> · {profile.defaultDuration}</>}
+            {profile.platforms.length > 0 && <> · {profile.platforms.join('/')}</>}
+          </div>
+        )}
+
+        <div className="rounded-md border border-line p-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-[12.5px] font-medium">选方法卡 <span className="font-normal text-muted">（1–3 张，每张写一版）</span></h3>
+            <span className="text-[11px] text-muted">已选 {selectedCards.length}/3 · 方法库共 {cards.length} 张</span>
+          </div>
+          {cardsState === 'loading' && <p className="mt-2 text-[12px] text-muted">读取方法库…</p>}
+          {cardsState === 'error' && <p className="mt-2 text-[12px] text-red-600">方法库读取失败，检查本地服务是否在运行。</p>}
+          {cardsState === 'ready' && cards.length === 0 && (
+            <p className="mt-2 text-[12px] text-muted">方法库还没有卡片：先去「视频拆解」分析作品并生成方法卡，再回来生成。</p>
+          )}
+          {cards.length > 0 && (
+            <div className="mt-2 max-h-[260px] space-y-1.5 overflow-y-auto pr-1">
+              {cards.map((card) => {
+                const active = selectedCards.includes(card.id);
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleCard(card.id)}
+                    className={`flex w-full items-start gap-2.5 rounded-md border px-2.5 py-2 text-left transition ${active ? 'border-brand bg-brand/5' : 'border-line hover:border-brand/40'}`}
+                  >
+                    <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] ${active ? 'border-brand bg-brand text-white' : 'border-line text-transparent'}`}>✓</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-medium text-ink">{card.title}</span>
+                      <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted">
+                        <span>样本 {card.sampleCount ?? '—'}</span>
+                        {card.checkStatus && <span>· {card.checkStatus}</span>}
+                        {typeof card.avgTransferability === 'number' && <span>· 可迁移 {card.avgTransferability}</span>}
+                        {(card.topicTags ?? []).slice(0, 3).map((tag) => (
+                          <span key={tag} className="rounded bg-[#f4f6f9] px-1 py-0.5">{tag}</span>
+                        ))}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn-primary" disabled={busy || !selectedCards.length} onClick={() => void run()}>
+            {busy ? '生成中…（约 1–2 分钟）' : selectedCards.length ? `生成脚本（${selectedCards.length} 版）` : '先选方法卡'}
           </button>
           <button type="button" className="btn-secondary" onClick={() => { setHistoryOpen((v) => !v); void loadHistory(); }}>
             历史生成{history.length ? `（${history.length}）` : ''}
@@ -343,6 +486,11 @@ export function Generator() {
                   <>
                     <div className="flex flex-wrap gap-2 text-[11.5px] text-muted">
                       <span>共 {c.script.totalChars} 字 · {c.script.blocks.length} 段</span>
+                      {c.bannedHits && c.bannedHits.length > 0 && (
+                        <span className="rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-red-600">
+                          命中禁忌词：{c.bannedHits.join('、')}
+                        </span>
+                      )}
                       {c.review && (
                         <span className={`rounded border px-1.5 py-0.5 ${c.review.verdict === '可用' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>
                           核查：{c.review.verdict}（{c.review.issues.length} 个问题）

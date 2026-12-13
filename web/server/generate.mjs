@@ -27,7 +27,7 @@ export function loadLlm() {
 }
 
 /** 健壮的 JSON 抽取：先整段直解，再带字符串状态扫描 */
-function extractJson(text) {
+export function extractJson(text) {
   if (!text) return null;
   const raw = String(text).trim().replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
   const tryParse = (s) => {
@@ -53,13 +53,14 @@ function extractJson(text) {
   return null;
 }
 
-async function chat(cfg, system, user, timeoutMs = 180000) {
+export async function chat(cfg, system, user, timeoutMs = 180000, opts = {}) {
   const r = await fetch(`${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
     body: JSON.stringify({
       model: cfg.model,
-      temperature: 0.3,
+      temperature: opts.temperature ?? 0.3,
+      ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}),
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
     }),
     signal: AbortSignal.timeout(timeoutMs),
@@ -71,10 +72,53 @@ async function chat(cfg, system, user, timeoutMs = 180000) {
   return j.choices?.[0]?.message?.content ?? '';
 }
 
+/* ---------- 账号定位 ---------- */
+// 设置页的账号定位直接进提示词：语气、禁忌词、时长、平台这些不写进去就只是摆设。
+function profileLines(profile) {
+  if (!profile) return [];
+  const lines = [];
+  if (profile.domain) lines.push(`账号领域：${profile.domain}`);
+  if (profile.audience) lines.push(`目标受众：${profile.audience}`);
+  if (profile.tone) lines.push(`语气风格：${profile.tone}`);
+  if (profile.platforms?.length) lines.push(`发布平台：${profile.platforms.join('、')}`);
+  if (profile.defaultDuration) lines.push(`单条时长偏好：${profile.defaultDuration}`);
+  if (profile.speakingRate) lines.push(`口播语速：${profile.speakingRate}`);
+  if (profile.cadence) lines.push(`更新节奏：${profile.cadence}`);
+  if (profile.cta) lines.push(`常用结尾动作/口头禅：${profile.cta}`);
+  if (profile.banned?.length) lines.push(`禁忌词（正文、字幕、标题一律不得出现）：${profile.banned.join('、')}`);
+  return lines;
+}
+
+function bannedHits(text, banned) {
+  if (!text || !Array.isArray(banned) || !banned.length) return [];
+  return banned.filter((word) => word && text.includes(word));
+}
+
+/* ---------- 参考素材 ---------- */
+// 话题下勾选的素材是用户真实掌握的内容。模型只能引用这些，缺什么写进 missingMaterial，
+// 避免「话题名一给就凭空编三条案例」。
+const MAX_MATERIALS = 8;
+
+function materialLines(input) {
+  const list = Array.isArray(input.materials) ? input.materials : [];
+  return list
+    .map((item) => {
+      const title = String(item?.title ?? '').trim();
+      if (!title) return '';
+      const platform = String(item?.platform ?? '').trim();
+      const note = String(item?.note ?? '').trim();
+      const head = `${platform ? `[${platform}] ` : ''}${title.slice(0, 70)}`;
+      return `- ${head}${note ? `（${note.slice(0, 60)}）` : ''}`;
+    })
+    .filter(Boolean)
+    .slice(0, MAX_MATERIALS);
+}
+
 /* ---------- 第一步：内容设定 ---------- */
 async function buildSetting(cfg, input) {
-  const system = `你是短视频策划。根据用户给的话题，写出一份"内容设定"，后续所有候选方案共用它。
-只依据用户提供的话题与条件，不要编造事实、数据、案例。
+  const system = `你是短视频策划。根据用户给的话题、账号定位与参考素材，写出一份"内容设定"，后续所有候选方案共用它。
+只依据用户提供的话题、账号定位与参考素材，不要编造事实、数据、案例；素材里没有的内容写进 neededMaterial。
+内容设定必须贴合账号定位（领域、受众、语气、平台、时长）。
 只输出 JSON：
 {"topicType":"话题类型，如 AI 使用场景/工具测评/行业解读","audience":"写给谁看",
  "coreProblem":"这条视频要讲清的核心问题","deliverable":"观众看完能得到什么",
@@ -82,8 +126,10 @@ async function buildSetting(cfg, input) {
 
   const user = [
     `话题：${input.topic}`,
-    input.audience ? `目标受众：${input.audience}` : '',
-    input.style ? `账号风格：${input.style}` : '',
+    profileLines(input.profile).length ? `账号定位：\n${profileLines(input.profile).join('\n')}` : '',
+    materialLines(input).length ? `可引用素材（只能用这些，不得编造）：\n${materialLines(input).join('\n')}` : '',
+    input.audience ? `本次目标受众（覆盖账号定位里的受众）：${input.audience}` : '',
+    input.style ? `本次账号风格（覆盖账号定位里的语气）：${input.style}` : '',
     `目标长度：约 ${input.lengthWords} 字口播`,
   ].filter(Boolean).join('\n');
 
@@ -154,20 +200,24 @@ async function writeScript(cfg, setting, card, input) {
     .map((b) => `- ${b.label}：${b.representative.join('；')}`)
     .join('\n');
 
-  const system = `你是短视频编剧。严格按给定方法卡写作，遵守：
+  const system = `你是短视频编剧。严格按给定方法卡与账号定位写作，遵守：
 1. 必须按方法卡的板块顺序与字数额度分配；某块没有对应内容就少写，不要硬凑；
 2. 每块都要完成它在这套结构里的任务；
 3. 只写口播正文，不写画面描述（画面另字段）；
 4. 不得编造事实、数据、案例；需要但材料没有的，写进 missingMaterial；
-5. 段落之间要有衔接，不要写成要点罗列。
+5. 段落之间要有衔接，不要写成要点罗列；
+6. 必须符合账号定位：语气照定位来写，禁忌词一个都不许出现（口播和画面字段都不行），
+   单条时长与口播语速要和定位匹配，结尾尽量沿用定位里的常用结尾动作。
 只输出 JSON：
 {"blocks":[{"label":"Hook","targetChars":120,"text":"口播正文","shot":"这一段配什么画面"}],
  "missingMaterial":["还缺什么素材"]}`;
 
   const user = [
     `内容设定：类型=${setting.topicType}，受众=${setting.audience}，核心问题=${setting.coreProblem}，交付=${setting.deliverable}`,
+    profileLines(input.profile).length ? `账号定位（必须遵守）：\n${profileLines(input.profile).join('\n')}` : '',
     setting.neededMaterial.length ? `需要准备的素材：${setting.neededMaterial.join('；')}` : '',
     `话题：${input.topic}`,
+    materialLines(input).length ? `可引用素材（只能用这些，不得编造）：\n${materialLines(input).join('\n')}` : '',
     `方法卡：${card.title}`,
     `整篇框架：${card.framework.join(' → ')}`,
     `各块字数额度：\n${budget}`,
@@ -233,6 +283,72 @@ async function reviewScript(cfg, setting, card, script) {
   return {
     verdict: parsed.verdict === '可用' ? '可用' : '需修改',
     issues,
+  };
+}
+
+/* ---------- 第五步：分镜拍摄稿 ---------- */
+// 口播脚本只有段落和一句"画面"，真正开拍要的是带时间码的分镜表：
+// 每一镜多长、景别、画面怎么拍、对应哪句口播、屏幕字幕写什么。
+async function buildShots(cfg, setting, card, script, input) {
+  const scriptText = script.blocks
+    .map((b, i) => `【${i + 1}. ${b.label}】（${b.chars}字）\n${b.text}`)
+    .join('\n\n');
+
+  const system = `你是短视频分镜师。把口播脚本拆成可以直接开拍的分镜表。
+规则：
+1. 必须覆盖全部口播，顺序不变，不得新增事实、数据、案例；
+2. 每个分镜 2–6 秒，口播字数按每秒 4.5–5.5 字估算；
+3. 画面必须具体可拍：景别（特写/近景/中景/全景/空镜）、机位、动作、屏幕字、道具；
+   禁止写"相关素材""示意画面""配图"这类空话；
+4. 字幕只写观众要看到的关键词，不要整句重复口播；
+5. 所有分镜时长加起来要和口播总字数匹配（误差 ±10%）；
+6. vo 直接引用或缩写对应口播原文，不要改观点；
+7. 需要提前准备的物料放 props。
+只输出 JSON：
+{"totalDurationSec":75,
+ "shots":[{"startSec":0,"endSec":4,"shotType":"特写","picture":"画面怎么拍","subtitle":"屏幕字幕","vo":"对应口播","transition":"切"}],
+ "props":["拍摄要准备的物料"]}`;
+
+  const user = [
+    `话题：${input.topic}`,
+    profileLines(input.profile).length ? `账号定位（时长/语速按它来）：\n${profileLines(input.profile).join('\n')}` : '',
+    materialLines(input).length ? `参考素材：\n${materialLines(input).join('\n')}` : '',
+    `内容设定：受众=${setting.audience}，核心问题=${setting.coreProblem}，交付=${setting.deliverable}`,
+    `方法卡：${card.title}（${card.framework.join(' → ')}）`,
+    `口播脚本（共 ${script.totalChars} 字，按约 5 字/秒估算时长）：\n${scriptText}`,
+  ].join('\n\n');
+
+  const parsed = extractJson(await chat(cfg, system, user));
+  if (!parsed || !Array.isArray(parsed.shots) || !parsed.shots.length) return null;
+
+  let cursor = 0;
+  const shots = parsed.shots.map((s, i) => {
+    const vo = String(s.vo ?? '').trim();
+    const chars = vo.replace(/\s/g, '').length || 12;
+    const estimate = Math.max(2, Math.min(8, Math.round((chars / 5) * 10) / 10));
+    const rawStart = Number(s.startSec);
+    const rawEnd = Number(s.endSec);
+    const start = Number.isFinite(rawStart) && rawStart >= 0 ? rawStart : cursor;
+    const end = Number.isFinite(rawEnd) && rawEnd > start ? rawEnd : Math.round((start + estimate) * 10) / 10;
+    cursor = Math.max(cursor, end);
+    return {
+      no: i + 1,
+      startSec: Math.round(start * 10) / 10,
+      endSec: Math.round(end * 10) / 10,
+      shotType: String(s.shotType ?? '').trim() || '中景',
+      picture: String(s.picture ?? '').trim(),
+      subtitle: String(s.subtitle ?? '').trim(),
+      vo,
+      transition: String(s.transition ?? '').trim(),
+    };
+  }).filter((s) => s.picture || s.vo);
+
+  if (!shots.length) return null;
+  const declared = Number(parsed.totalDurationSec);
+  return {
+    totalDurationSec: Math.round((declared > 0 ? declared : cursor) * 10) / 10,
+    shots,
+    props: Array.isArray(parsed.props) ? parsed.props.map(String).filter(Boolean) : [],
   };
 }
 
@@ -344,17 +460,68 @@ export async function generateFromMethods(input) {
   const topic = String(input.topic || '').trim();
   if (!topic) throw new Error('topic_required');
 
+  // 话题下勾选的素材：标题 + 来源平台 + 说明，作为唯一可引用的事实来源
+  const materials = (Array.isArray(input.materials) ? input.materials : [])
+    .map((item) => ({
+      title: String(item?.title ?? '').trim(),
+      platform: String(item?.platform ?? '').trim(),
+      note: String(item?.note ?? '').trim(),
+    }))
+    .filter((item) => item.title)
+    .slice(0, MAX_MATERIALS);
+
+  // 账号定位：领域/受众/语气/禁忌词/时长/平台等，直接作为写作约束
+  const rawProfile = input.profile && typeof input.profile === 'object' ? input.profile : null;
+  const profile = rawProfile ? {
+    domain: String(rawProfile.domain ?? '').trim().slice(0, 60),
+    audience: String(rawProfile.audience ?? '').trim().slice(0, 80),
+    tone: String(rawProfile.tone ?? '').trim().slice(0, 80),
+    platforms: Array.isArray(rawProfile.platforms) ? rawProfile.platforms.map((p) => String(p).trim()).filter(Boolean).slice(0, 8) : [],
+    defaultDuration: String(rawProfile.defaultDuration ?? '').trim().slice(0, 30),
+    speakingRate: String(rawProfile.speakingRate ?? '').trim().slice(0, 30),
+    cadence: String(rawProfile.cadence ?? '').trim().slice(0, 30),
+    cta: String(rawProfile.cta ?? '').trim().slice(0, 80),
+    banned: Array.isArray(rawProfile.banned)
+      ? [...new Set(rawProfile.banned.map((w) => String(w).trim()).filter(Boolean))].slice(0, 30)
+      : [],
+  } : null;
+
   const lengthWords = Math.max(150, Math.min(2000, Number(input.lengthWords) || 600));
   const want = Math.max(2, Math.min(3, Number(input.candidates) || 2));
 
-  const setting = await buildSetting(cfg, { topic, audience: input.audience, style: input.style, lengthWords });
-  const matched = await matchCards(cfg, setting, stored.cards, want);
+  // 前端可以指定方法卡（1–3 张）；没指定时才退回自动匹配
+  const requested = Array.isArray(input.cardIds)
+    ? [...new Set(input.cardIds.map((id) => String(id ?? '')).filter(Boolean))].slice(0, 3)
+    : [];
+
+  const setting = await buildSetting(cfg, { topic, materials, profile, audience: input.audience, style: input.style, lengthWords });
+
+  let picks;
+  let matchFallback = false;
+  if (requested.length) {
+    const byId = new Map(stored.cards.map((card) => [card.id, card]));
+    picks = requested.map((id) => {
+      const card = byId.get(id);
+      if (!card) throw new Error('card_not_found');
+      return { card, reason: '你选定的方法卡' };
+    });
+  } else {
+    const matched = await matchCards(cfg, setting, stored.cards, want);
+    picks = matched.picks;
+    matchFallback = Boolean(matched.fallback);
+  }
 
   const candidates = [];
-  for (const pick of matched.picks) {
+  for (const pick of picks) {
     try {
-      const script = await writeScript(cfg, setting, pick.card, { topic, lengthWords });
+      const script = await writeScript(cfg, setting, pick.card, { topic, materials, profile, lengthWords });
       const review = await reviewScript(cfg, setting, pick.card, script);
+      // 分镜稿失败不影响整版脚本，缺了就标 null，前端会提示补生成
+      let shots = null;
+      try { shots = await buildShots(cfg, setting, pick.card, script, { topic, materials, profile, lengthWords }); } catch { shots = null; }
+      // 生成后按禁忌词自查：命中的词交给前端标出来，方便改
+      const scriptText = script.blocks.map((b) => `${b.text} ${b.shot}`).join('\n');
+      const hits = bannedHits(scriptText, profile?.banned ?? []);
       candidates.push({
         cardId: pick.card.id,
         cardTitle: pick.card.title,
@@ -362,8 +529,10 @@ export async function generateFromMethods(input) {
         matchReason: pick.reason,
         sampleCount: pick.card.sampleCount,
         checkStatus: pick.card.checkStatus,
+        bannedHits: hits,
         script,
         review,
+        shots,
       });
     } catch (e) {
       candidates.push({
@@ -378,9 +547,39 @@ export async function generateFromMethods(input) {
   return {
     generatedAt: new Date().toISOString(),
     model: cfg.name || cfg.model,
-    input: { topic, audience: input.audience ?? null, lengthWords, want },
+    input: { topic, audience: input.audience ?? null, lengthWords, want: candidates.length || want, materials, profile },
     setting,
-    matchFallback: matched.fallback,
+    matchFallback,
     candidates,
   };
+}
+
+/** 给旧记录补分镜稿：只处理已有脚本、还没有 shots 的版本 */
+export async function buildShotsForGeneration(gen) {
+  const cfg = loadLlm();
+  if (!cfg) throw new Error('no_llm_config');
+
+  const cards = readMethodCards()?.cards ?? [];
+  const input = {
+    topic: gen.input?.topic ?? '',
+    lengthWords: gen.input?.lengthWords ?? 600,
+  };
+  const setting = gen.setting ?? {};
+
+  const results = [];
+  for (let i = 0; i < (gen.candidates ?? []).length; i++) {
+    const candidate = gen.candidates[i];
+    if (!candidate?.script || candidate.shots) continue;
+    const card = cards.find((c) => c.id === candidate.cardId) ?? {
+      title: candidate.cardTitle ?? '',
+      framework: candidate.framework ?? [],
+      blockWritings: [],
+      reusablePatterns: [],
+    };
+    const shots = await buildShots(cfg, setting, card, candidate.script, input);
+    if (shots) results.push({ index: i, shots });
+  }
+
+  if (!results.length) throw new Error('nothing_to_build');
+  return results;
 }
