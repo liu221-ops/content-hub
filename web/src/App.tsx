@@ -275,7 +275,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className={`min-h-[calc(100vh-58px)] px-4 pb-12 ${page === 'today' ? 'pt-0' : 'pt-6'} sm:px-6 xl:px-8 ${page === 'today' ? (darkMode ? 'bg-[#10141b] text-white' : 'bg-[#f7f8fa] text-ink') : 'bg-[#f7f8fa] text-ink'}`}>
+      <main className={`min-h-[calc(100vh-58px)] px-4 pb-12 ${page === 'today' ? 'pt-0' : 'pt-6'} sm:px-6 xl:px-8 ${page === 'today' ? 'bg-[#10141b] text-white' : 'bg-[#f7f8fa] text-ink'}`}>
         {page === 'today' && (
           <Home
             onGoAnalysis={() => setPage('analysis')}
