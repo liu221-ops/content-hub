@@ -86,8 +86,90 @@ export const listAnalysisRuns = () => req('/analysis/runs');
 
 /* ---------- 环境与设置 ---------- */
 export const getEnv = () => req('/env');
-export const getChromeStatus = () => req('/chrome/status');
+/** probe=true 会真的用专用 Chrome 打开抖音首页探一次登录态（几秒） */
+export const getChromeStatus = (probe = false) => req(`/chrome/status${probe ? '?probe=1' : ''}`);
 export const openChromeLogin = () => req('/chrome/open-login', { method: 'POST', body: '{}' });
+
+/** 用已登录的专用 Chrome 读「我自己的主页」，返回 secUid / 昵称 */
+export type SelfAccount = {
+  loggedIn: boolean;
+  blocked: boolean;
+  secUid: string | null;
+  nickname: string | null;
+  profileUrl: string | null;
+  error: string | null;
+};
+
+export const getSelfAccount = () => req<SelfAccount>('/chrome/self');
+
+/* ---------- 互动：评论与私信 ---------- */
+export type CommentRow = {
+  id: number;
+  itemId: number;
+  itemTitle: string | null;
+  commentId: string;
+  author: string;
+  text: string;
+  like: number | null;
+  replyCount: number | null;
+  publishedAt: string | null;
+  firstSeenAt: string;
+};
+
+export type DmRow = {
+  id: number;
+  messageId: string;
+  conversationId: string;
+  peerName: string;
+  direction: 'in' | 'out' | 'unknown';
+  text: string;
+  sentAt: string | null;
+  firstSeenAt: string;
+};
+
+export type InteractionRun = {
+  id: number;
+  source: string;
+  status: 'queued' | 'running' | 'success' | 'failed' | 'blocked';
+  items: number;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+};
+
+export type InteractionSummary = {
+  comments: { total: number; today: number; lastSeenAt: string | null };
+  dms: { total: number; today: number; lastSeenAt: string | null };
+  lastRun: InteractionRun | null;
+  queue: { queued: number; working: boolean; blockedUntil: string | null };
+};
+
+export const getInteractionSummary = () => req<InteractionSummary>('/interactions/summary');
+
+export const collectInteractions = (scope: 'comments' | 'dms' | 'all', itemIds?: number[], limit?: number) =>
+  req<InteractionRun>('/interactions/collect', {
+    method: 'POST',
+    body: JSON.stringify({ scope, itemIds, limit }),
+  });
+
+export const collectItemComments = (itemId: number) =>
+  req<InteractionRun>(`/items/${itemId}/comments/collect`, { method: 'POST', body: '{}' });
+
+export const listComments = (params: { itemId?: number; q?: string; limit?: number; offset?: number } = {}) => {
+  const q = new URLSearchParams();
+  if (params.itemId) q.set('itemId', String(params.itemId));
+  if (params.q) q.set('q', params.q);
+  q.set('limit', String(params.limit ?? 30));
+  q.set('offset', String(params.offset ?? 0));
+  return req<{ total: number; comments: CommentRow[] }>(`/comments?${q.toString()}`);
+};
+
+export const listDms = (params: { limit?: number; offset?: number } = {}) => {
+  const q = new URLSearchParams();
+  q.set('limit', String(params.limit ?? 30));
+  q.set('offset', String(params.offset ?? 0));
+  return req<{ total: number; messages: DmRow[] }>(`/dms?${q.toString()}`);
+};
 export const getLlmConfig = () => req('/llm/config');
 export const getLlmUsage = () => req('/llm/usage');
 export const getAsrConfig = () => req('/asr/config');
@@ -113,12 +195,56 @@ export const getAiStatus = () => reqLocal<AiStatus>('/api/ai/status');
 export const testAi = () =>
   reqLocal<{ ok: boolean; ms?: number; model?: string; reply?: string; error?: string }>('/api/ai/test', { method: 'POST', body: '{}' });
 /** 一句话 → 选题 / 相似爆款检索词 / 目标账号方向（服务端调模型） */
-export const suggestByAi = (intent: string, hotWords: string[] = []) =>
+export const suggestByAi = (intent: string, hotWords: string[] = [], hotEvents: string[] = []) =>
   reqLocal<AiSuggestion>('/api/ai/suggest', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ intent, hotWords }),
+    body: JSON.stringify({ intent, hotWords, hotEvents }),
   });
+
+/* ---------- 内置 MCP Server 状态 ---------- */
+export type McpStatus = {
+  server: {
+    name: string;
+    transport: string;
+    command: string;
+    args: string[];
+    file: string;
+    exists: boolean;
+  };
+  endpoint: string;
+  bindHost: string;
+  remoteTokenRequired: boolean;
+  tools: { name: string; description: string; input: string[] }[];
+};
+
+export const getMcpStatus = () => reqLocal<McpStatus>('/api/mcp/status');
+
+/* ---------- 热点事件（AIHOT 公开只读接口） ---------- */
+export type HotEvent = {
+  rank: number;
+  id: string;
+  title: string;
+  summary: string;
+  sourceCount: number;
+  latestAt: string;
+  storyUrl: string;
+  originalUrl: string;
+  sourceName?: string;
+};
+
+export type HotEventFeed = {
+  ok: boolean;
+  source: string;
+  sourceUrl?: string;
+  fetchedAt?: string;
+  /** true = 在线取失败，用的是上次成功的那份缓存 */
+  stale?: boolean;
+  items: HotEvent[];
+};
+
+export const getHotEvents = (limit = 8, refresh = false) =>
+  reqLocal<HotEventFeed>(`/api/hot/events?limit=${limit}${refresh ? '&refresh=1' : ''}`);
 
 /* ---------- 设置（写） ---------- */
 export type EndpointInput = {

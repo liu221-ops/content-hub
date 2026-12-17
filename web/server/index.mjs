@@ -4,7 +4,8 @@
 // - POST /api/parse  从链接抓取标题/作者/发布时间/互动指标（能抓到的平台才抓）
 // - 其余路径在 dist 存在时按静态文件返回
 import http from 'node:http';
-import { createReadStream, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import dns from 'node:dns/promises';
@@ -35,6 +36,12 @@ const generator = await import('./generate.mjs');
 // 一句话入口的模型能力（选题 / 相似爆款检索词 / 目标账号）
 const ai = await import('./ai.mjs');
 
+// 热点事件（AIHOT 公开只读接口）：首页「热点新闻」的数据源
+const hotEvents = await import('./hot-events.mjs');
+
+// 内置 MCP Server 的工具清单（设置页展示 + mcp/content-hub.mjs 复用）
+const mcpTools = await import('./mcp-tools.mjs');
+
 // 反馈标注
 const feedback = await import('./feedback.mjs');
 
@@ -55,6 +62,35 @@ function readHubToken() {
 }
 const PORT = Number(process.env.PORT || 8787);
 const MAX_BODY = 4 * 1024 * 1024;
+
+// 默认只监听本机。这个服务没有任何登录态，绑 0.0.0.0 等于把作品库、脚本和生成额度公开出去。
+// 确实要给别人访问时设 HOST=0.0.0.0，非本机请求必须带启动时打印的 token
+// （token 存在数据目录 config/api-token.txt，首次启动自动生成）。
+const HOST = process.env.HOST || '127.0.0.1';
+
+function loadApiToken() {
+  const file = path.join(dataRoot(), 'config', 'api-token.txt');
+  try {
+    const saved = readFileSync(file, 'utf8').trim();
+    if (saved) return saved;
+  } catch {
+    // 首次运行还没有这个文件
+  }
+  const token = randomBytes(24).toString('hex');
+  try {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, token, 'utf8');
+  } catch {
+    // 写不进去就用这次的临时 token，本次运行仍然有效
+  }
+  return token;
+}
+const LOCAL_TOKEN = loadApiToken();
+
+function isLoopback(req) {
+  const ip = String(req.socket.remoteAddress || '');
+  return ip === '::1' || ip === '127.0.0.1' || ip === '::ffff:127.0.0.1';
+}
 
 const UA_DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const UA_MOBILE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -748,12 +784,25 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname.startsWith('/api/')) {
       res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,PUT,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,PUT,POST,PATCH,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-content-hub-token');
       if (req.method === 'OPTIONS') {
         res.writeHead(204);
         res.end();
         return;
+      }
+
+      // 非本机请求必须有 token：发布或临时开到局域网时，别人读不到作品库、脚本和定位。
+      // 另外，浏览器跨源请求（别的网站在你机器上偷偷 fetch 127.0.0.1:8787）也要 token，
+      // 否则任何网页都能借你的浏览器把本地数据读走。
+      const origin = String(req.headers.origin || '');
+      const sameSite = !origin || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin);
+      if (!isLoopback(req) || !sameSite) {
+        const raw = String(req.headers['x-content-hub-token'] || req.headers.authorization || '');
+        if (raw.replace(/^Bearer\s+/i, '').trim() !== LOCAL_TOKEN) {
+          sendJson(res, 401, { error: 'unauthorized', hint: '非本机或跨源访问需要 x-content-hub-token 请求头' });
+          return;
+        }
       }
 
       if (pathname === '/api/health') {
@@ -779,6 +828,44 @@ const server = http.createServer(async (req, res) => {
           const code = err?.code || 'suggest_failed';
           const status = code === 'no_llm_config' ? 503 : code === 'intent_required' ? 400 : 502;
           sendJson(res, status, { error: code, message: String(err?.message || err) });
+        }
+        return;
+      }
+
+      // 内置 MCP Server 的真实状态：工具清单和 mcp/content-hub.mjs 用的是同一份定义
+      if (pathname === '/api/mcp/status') {
+        const file = path.join(webRoot, 'mcp', 'content-hub.mjs');
+        sendJson(res, 200, {
+          server: {
+            name: 'content-hub',
+            transport: 'stdio',
+            command: process.execPath,
+            args: [file],
+            file,
+            exists: existsSync(file),
+          },
+          endpoint: `http://127.0.0.1:${PORT}`,
+          bindHost: HOST,
+          remoteTokenRequired: true,
+          tools: mcpTools.toolSummary(),
+        });
+        return;
+      }
+
+      // 热点事件：外部信源（AIHOT）的热点榜，给首页提供「不先抓视频也能直接写」的入口
+      if (pathname === '/api/hot/events') {
+        try {
+          const payload = await hotEvents.getHotEvents({
+            limit: Number(url.searchParams.get('limit')) || 8,
+            force: url.searchParams.get('refresh') === '1',
+          });
+          sendJson(res, 200, payload);
+        } catch (err) {
+          sendJson(res, 502, {
+            error: 'hot_events_unavailable',
+            message: String(err?.message || err),
+            hint: '热点来自 AIHOT 公开接口，本机断网或对方限流时会取不到；爆款视频池不受影响',
+          });
         }
         return;
       }
@@ -1218,8 +1305,11 @@ async function ensureCrawler() {
 await ensureCrawler();
 process.on('exit', stopCrawler);
 
-server.listen(PORT, () => {
+server.listen(PORT, HOST, () => {
   console.log(`[api] 本地数据服务 http://localhost:${PORT} · 数据文件 ${dataFile}`);
+  if (!['127.0.0.1', '::1', 'localhost'].includes(HOST)) {
+    console.log(`[api] 已绑定 ${HOST}：非本机访问必须带请求头 x-content-hub-token: ${LOCAL_TOKEN}`);
+  }
 });
 
 if (process.argv.includes('--dev')) {

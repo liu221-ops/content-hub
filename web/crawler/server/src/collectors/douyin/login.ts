@@ -55,6 +55,80 @@ export async function probeLogin(page: Page): Promise<DouyinLoginState> {
   };
 }
 
+export interface DouyinSelfAccount {
+  loggedIn: boolean;
+  blocked: boolean;
+  secUid: string | null;
+  nickname: string | null;
+  profileUrl: string | null;
+}
+
+// 登录后打开 /user/self，抖音会跳到 /user/<sec_uid>；跳转失败时再从页面内嵌状态里兜底找一次。
+const SELF_FALLBACK_SCRIPT = `(() => {
+  const html = document.documentElement ? document.documentElement.innerHTML : '';
+  const match = html.match(/"sec_uid"\\s*:\\s*"([\\w-]+)"/);
+  return match ? match[1] : null;
+})()`;
+
+const SELF_NAME_SCRIPT = `(() => {
+  const pick = (selectors) => {
+    for (const selector of selectors) {
+      const element = document.querySelector(selector);
+      const text = element && element.textContent ? element.textContent.trim() : '';
+      if (text) return text;
+    }
+    return null;
+  };
+  const avatar = document.querySelector('[data-e2e="user-info"] img[alt]');
+  return (
+    pick(['[data-e2e="user-info"] h1', '[data-e2e="user-info"] [class*="nickname"]']) ||
+    (avatar ? avatar.getAttribute('alt') : null)
+  );
+})()`;
+
+export async function probeSelfAccount(page: Page): Promise<DouyinSelfAccount> {
+  const state = await probeLogin(page);
+  if (!state.loggedIn) {
+    return { loggedIn: false, blocked: state.blocked, secUid: null, nickname: null, profileUrl: null };
+  }
+
+  await page.goto('https://www.douyin.com/user/self', { waitUntil: 'domcontentloaded', timeout: 45_000 });
+
+  let secUid: string | null = null;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const match = page.url().match(/\/user\/([\w-]+)/);
+    if (match && match[1] !== 'self') {
+      secUid = match[1];
+      break;
+    }
+    await sleep(700);
+  }
+  if (!secUid) {
+    try {
+      secUid = (await page.evaluate(SELF_FALLBACK_SCRIPT)) as string | null;
+    } catch {
+      secUid = null;
+    }
+  }
+
+  const blocked = await detectBlock(page);
+  let nickname: string | null = null;
+  try {
+    nickname = (await page.evaluate(SELF_NAME_SCRIPT)) as string | null;
+  } catch {
+    nickname = null;
+  }
+
+  logger.info('probe self account', { secUid, nickname, blocked });
+  return {
+    loggedIn: true,
+    blocked,
+    secUid,
+    nickname,
+    profileUrl: secUid ? `https://www.douyin.com/user/${secUid}` : null,
+  };
+}
+
 export async function openLoginWindow(): Promise<void> {
   const browser = await ensureChrome('douyin', { visible: true });
   const page = await browser.newPage();

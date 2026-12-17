@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import {
   listAccounts, addAccount, removeAccount, collectAccount,
   listRuns, getEnv, getChromeStatus, openChromeLogin, hubHealth,
+  getInteractionSummary, collectInteractions, listComments, listDms,
+  type CommentRow, type DmRow, type InteractionSummary,
 } from '../lib/hub';
 
 type Account = {
@@ -47,6 +49,9 @@ type ChromeStatus = {
   login?: { loggedIn?: boolean; blocked?: boolean } | null;
 };
 
+const sourceLabel = (source: string): string =>
+  ({ manual: '手动', scheduled: '定时', comments: '评论', dms: '私信', interaction: '评论+私信' } as Record<string, string>)[source] ?? source;
+
 const fmtNum = (n?: number | null) => (n == null ? '—' : n >= 10000 ? `${(n / 10000).toFixed(1)}w` : String(n));
 const fmtTime = (s?: string | null) => {
   if (!s) return '—';
@@ -76,6 +81,13 @@ export function Collection() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | 'add' | null>(null);
 
+  const [summary, setSummary] = useState<InteractionSummary | null>(null);
+  const [comments, setComments] = useState<CommentRow[]>([]);
+  const [dms, setDms] = useState<DmRow[]>([]);
+  const [interactBusy, setInteractBusy] = useState<null | 'comments' | 'dms' | 'all'>(null);
+  const [interactMsg, setInteractMsg] = useState('');
+  const [interactTone, setInteractTone] = useState<'ok' | 'warn' | null>(null);
+
   const [url, setUrl] = useState('');
   const [domain, setDomain] = useState('');
 
@@ -86,13 +98,17 @@ export function Collection() {
       const h = await hubHealth();
       setOnline(Boolean(h));
       if (!h) return;
-      const [acc, run, e, c] = await Promise.allSettled([
+      const [acc, run, e, c, s, cm, dm] = await Promise.allSettled([
         listAccounts(), listRuns(), getEnv(), getChromeStatus(),
+        getInteractionSummary(), listComments({ limit: 20 }), listDms({ limit: 20 }),
       ]);
       if (acc.status === 'fulfilled') setAccounts((acc.value as Account[]) ?? []);
       if (run.status === 'fulfilled') setRuns((run.value as Run[]) ?? []);
       if (e.status === 'fulfilled') setEnv(e.value as EnvInfo);
       if (c.status === 'fulfilled') setChrome(c.value as ChromeStatus);
+      if (s.status === 'fulfilled') setSummary(s.value as InteractionSummary);
+      if (cm.status === 'fulfilled') setComments(((cm.value as { comments?: CommentRow[] }).comments) ?? []);
+      if (dm.status === 'fulfilled') setDms(((dm.value as { messages?: DmRow[] }).messages) ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载失败');
     } finally {
@@ -128,6 +144,38 @@ export function Collection() {
       setError(e instanceof Error ? e.message : '采集失败');
     } finally {
       setBusy(null);
+    }
+  };
+
+  // 互动采集是后台队列：触发后轮询摘要，直到这次运行结束再刷新列表
+  const waitInteractionRun = async (runId: number): Promise<{ ok: boolean; message: string }> => {
+    for (let step = 0; step < 40; step += 1) {
+      const next = await getInteractionSummary().catch(() => null);
+      const run = next?.lastRun;
+      if (run && run.id === runId && run.status !== 'queued' && run.status !== 'running') {
+        const label = run.status === 'success' ? `完成 · 新增 ${run.items} 条` : run.status === 'blocked' ? '被风控拦下' : '失败';
+        return { ok: run.status === 'success', message: `${label}${run.error ? `：${run.error}` : ''}` };
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 2500));
+    }
+    return { ok: false, message: '还在后台采集，稍后点「刷新」看结果' };
+  };
+
+  const runInteraction = async (scope: 'comments' | 'dms' | 'all') => {
+    setInteractBusy(scope);
+    setInteractTone(null);
+    setInteractMsg('已排队：会打开专用 Chrome 读取，期间不要关窗口…');
+    try {
+      const run = await collectInteractions(scope);
+      const result = await waitInteractionRun(run.id);
+      setInteractTone(result.ok ? 'ok' : 'warn');
+      setInteractMsg(result.message);
+      await load();
+    } catch (e) {
+      setInteractTone('warn');
+      setInteractMsg(e instanceof Error ? e.message : '触发失败');
+    } finally {
+      setInteractBusy(null);
     }
   };
 
@@ -214,6 +262,87 @@ export function Collection() {
         </div>
       </div>
 
+      {/* 互动采集：评论 / 私信 */}
+      <div className="section-panel">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-[13.5px] font-semibold">互动采集（评论 / 私信）</h2>
+            <p className="mt-1 text-[12px] leading-5 text-muted">
+              评论从作品详情页的评论接口读取；私信走抖音私信页，读到什么显示什么。
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-secondary" disabled={interactBusy !== null} onClick={() => void runInteraction('comments')}>
+              {interactBusy === 'comments' ? '采集中…' : '采集评论'}
+            </button>
+            <button type="button" className="btn-secondary" disabled={interactBusy !== null} onClick={() => void runInteraction('dms')}>
+              {interactBusy === 'dms' ? '采集中…' : '采集私信'}
+            </button>
+            <button type="button" className="btn-primary" disabled={interactBusy !== null} onClick={() => void runInteraction('all')}>
+              {interactBusy === 'all' ? '采集中…' : '全部采集'}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-muted">
+          <span>评论 <b className="text-ink">{summary?.comments.total ?? '—'}</b> 条 · 今日 +{summary?.comments.today ?? 0}</span>
+          <span>私信 <b className="text-ink">{summary?.dms.total ?? '—'}</b> 条 · 今日 +{summary?.dms.today ?? 0}</span>
+          {summary?.lastRun && <span>最近一次：{fmtTime(summary.lastRun.startedAt)}</span>}
+        </div>
+
+        {interactMsg && <p className={`mt-2 text-[11.5px] leading-5 ${interactTone === 'ok' ? 'text-emerald-700' : 'text-amber-700'}`}>{interactMsg}</p>}
+        {summary?.lastRun?.error && <p className="mt-1 text-[11px] leading-5 text-muted">上次说明：{summary.lastRun.error}</p>}
+        {summary?.queue.blockedUntil && <p className="mt-1 text-[11px] text-amber-700">风控冷却中：{fmtTime(summary.queue.blockedUntil)} 之后恢复。</p>}
+
+        <div className="mt-3 grid gap-3 lg:grid-cols-2">
+          <div className="rounded-md border border-line">
+            <div className="flex items-center justify-between border-b border-line px-3 py-2">
+              <span className="text-[12px] font-medium">最近评论</span>
+              <span className="text-[11px] text-muted">{comments.length} 条</span>
+            </div>
+            <ul className="max-h-[260px] divide-y divide-line/60 overflow-y-auto">
+              {comments.map((c) => (
+                <li key={c.id} className="px-3 py-2">
+                  <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                    <span className="truncate font-medium text-ink">{c.author || '匿名'}</span>
+                    <span className="shrink-0 tabular-nums text-muted">{c.like != null ? `赞 ${c.like}` : ''}</span>
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-[12px] leading-5">{c.text}</p>
+                  <p className="mt-0.5 truncate text-[10.5px] text-muted">{c.itemTitle || `作品 #${c.itemId}`}</p>
+                </li>
+              ))}
+              {!comments.length && <li className="px-3 py-6 text-center text-[12px] text-muted">还没有评论数据，点上方「采集评论」</li>}
+            </ul>
+          </div>
+
+          <div className="rounded-md border border-line">
+            <div className="flex items-center justify-between border-b border-line px-3 py-2">
+              <span className="text-[12px] font-medium">最近私信</span>
+              <span className="text-[11px] text-muted">{dms.length} 条</span>
+            </div>
+            <ul className="max-h-[260px] divide-y divide-line/60 overflow-y-auto">
+              {dms.map((m) => (
+                <li key={m.id} className="px-3 py-2">
+                  <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                    <span className="truncate font-medium text-ink">{m.peerName || '未知会话'}</span>
+                    <span className="shrink-0 text-muted">
+                      {m.direction === 'out' ? '我发出' : m.direction === 'in' ? '对方发来' : '方向未知'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-[12px] leading-5">{m.text}</p>
+                  <p className="mt-0.5 text-[10.5px] text-muted">{m.sentAt ? fmtTime(m.sentAt) : fmtTime(m.firstSeenAt)}</p>
+                </li>
+              ))}
+              {!dms.length && <li className="px-3 py-6 text-center text-[12px] text-muted">还没有私信数据，点上方「采集私信」</li>}
+            </ul>
+          </div>
+        </div>
+
+        <p className="mt-2 rounded-md border border-dashed border-line bg-[#fafafa] px-2.5 py-2 text-[11px] leading-5 text-muted">
+          评论默认翻最近 5 条作品（每条最多 60 条评论）。私信是试验性的：抖音网页端没有稳定的公开接口，这里只读私信页自己发出的数据；抓不到会给出诊断信息，不会编造内容。
+        </p>
+      </div>
+
       {/* 账号库 */}
       <div className="section-panel overflow-x-auto p-0">
         <div className="flex items-center justify-between px-4 py-2.5">
@@ -290,7 +419,7 @@ export function Collection() {
               <tr key={r.id} className="border-b border-line/60 last:border-0">
                 <td className="px-3 py-2 whitespace-nowrap text-muted">{fmtTime(r.startedAt)}</td>
                 <td className="px-3 py-2">{r.accountName}</td>
-                <td className="px-3 py-2 text-muted">{r.source === 'manual' ? '手动' : r.source}</td>
+                <td className="px-3 py-2 text-muted">{sourceLabel(r.source)}</td>
                 <td className="px-3 py-2">
                   <Badge tone={r.status === 'success' ? 'green' : r.status === 'failed' ? 'red' : 'amber'}>{r.status}</Badge>
                 </td>

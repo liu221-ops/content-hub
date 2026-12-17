@@ -51,10 +51,15 @@ export async function suggestFromIntent(input = {}) {
   const hotWords = Array.isArray(input.hotWords)
     ? input.hotWords.map((w) => String(w)).filter(Boolean).slice(0, 16)
     : [];
+  // 行业热点（AIHOT 榜单标题）：用户没先抓视频、想直接蹭热点时，让模型知道现在发生什么
+  const hotEvents = Array.isArray(input.hotEvents)
+    ? input.hotEvents.map((w) => String(w)).filter(Boolean).slice(0, 8)
+    : [];
 
   const user = [
     `用户的一句话：${intent}`,
     hotWords.length ? `这些是用户已拆解视频里屏上反复出现的词（可参考，不必强行使用）：${hotWords.join('、')}` : '',
+    hotEvents.length ? `今天 AI 圈正在发生的事（可挑一个和用户这句话有关的当选题由头，无关就别用）：\n- ${hotEvents.join('\n- ')}` : '',
     '',
     '请输出：',
     '- topics：3–4 个可拍的选题，每个含 title（完整一句话标题）和 angle（一句话说清切口，20 字内）；',

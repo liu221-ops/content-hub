@@ -65,6 +65,39 @@ export interface CollectRun {
   finishedAt: string | null;
 }
 
+/** 采集到的一条评论（挂在作品下） */
+export interface CommentRecord {
+  id: number;
+  itemId: number;
+  itemTitle: string | null;
+  commentId: string;
+  author: string;
+  text: string;
+  like: number | null;
+  replyCount: number | null;
+  publishedAt: string | null;
+  firstSeenAt: string;
+}
+
+/** 采集到的一条私信 */
+export interface DmRecord {
+  id: number;
+  messageId: string;
+  conversationId: string;
+  peerName: string;
+  direction: 'in' | 'out' | 'unknown';
+  text: string;
+  sentAt: string | null;
+  firstSeenAt: string;
+}
+
+/** 互动（评论/私信）采集概况 */
+export interface InteractionSummary {
+  comments: { total: number; today: number; lastSeenAt: string | null };
+  dms: { total: number; today: number; lastSeenAt: string | null };
+  lastRun: CollectRun | null;
+}
+
 export interface ItemMetrics {
   like: number | null;
   comment: number | null;

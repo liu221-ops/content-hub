@@ -98,12 +98,24 @@ export type HotWord = {
   basis: string;
 };
 
+/** 已绑定的平台账号：绑定后能用本机登录态读到自己的作品 */
+export type AccountBinding = {
+  platform: string;
+  secUid?: string;
+  nickname?: string;
+  profileUrl?: string;
+  /** ISO 时间 */
+  boundAt: string;
+};
+
 export type AccountProfile = {
   nickname: string;
   bio: string;
   city: string;
   email: string;
   platforms: string[];
+  /** 旧数据没有这个字段，读取时按空数组处理 */
+  bindings?: AccountBinding[];
 };
 
 /** 画布上用户自建的连线 */
