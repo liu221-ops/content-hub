@@ -5,7 +5,10 @@ import type {
   AnalysisReportMeta,
   AnalysisRun,
   AnalysisSegment,
+  CommentRecord,
+  DmRecord,
   FeatureDegradation,
+  InteractionSummary,
   ItemDetailSnapshot,
   LocalFeatures,
   CollectRun,
@@ -969,4 +972,199 @@ export function updateReportTranscript(
     db.prepare('update analysis_report set transcript_json = ? where id = ?').run(JSON.stringify(tr), reportId);
   }
   return { changed, transcript: tr };
+}
+
+/* ---------- 互动：评论与私信 ---------- */
+
+export interface CommentInput {
+  itemId: number;
+  commentId: string;
+  author: string;
+  text: string;
+  like: number | null;
+  replyCount: number | null;
+  publishedAt: string | null;
+}
+
+/** 返回 true 表示这条评论是第一次入库 */
+export function upsertComment(input: CommentInput): boolean {
+  const db = getDb();
+  const now = nowIso();
+  const existing = db
+    .prepare("SELECT id FROM item_comment WHERE platform = 'douyin' AND comment_id = ?")
+    .get(input.commentId) as { id: number } | undefined;
+
+  if (existing) {
+    db.prepare(
+      `UPDATE item_comment
+       SET text = ?, like_count = COALESCE(?, like_count), reply_count = COALESCE(?, reply_count), last_seen_at = ?
+       WHERE id = ?`,
+    ).run(input.text, input.like, input.replyCount, now, existing.id);
+    return false;
+  }
+
+  db.prepare(
+    `INSERT INTO item_comment (item_id, platform, comment_id, author, text, like_count, reply_count, published_at, first_seen_at, last_seen_at)
+     VALUES (?, 'douyin', ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    input.itemId,
+    input.commentId,
+    input.author,
+    input.text,
+    input.like,
+    input.replyCount,
+    input.publishedAt,
+    now,
+    now,
+  );
+  return true;
+}
+
+interface CommentRow {
+  id: number;
+  item_id: number;
+  item_title: string | null;
+  comment_id: string;
+  author: string;
+  text: string;
+  like_count: number | null;
+  reply_count: number | null;
+  published_at: string | null;
+  first_seen_at: string;
+}
+
+function mapComment(row: CommentRow): CommentRecord {
+  return {
+    id: row.id,
+    itemId: row.item_id,
+    itemTitle: row.item_title,
+    commentId: row.comment_id,
+    author: row.author,
+    text: row.text,
+    like: row.like_count,
+    replyCount: row.reply_count,
+    publishedAt: row.published_at,
+    firstSeenAt: row.first_seen_at,
+  };
+}
+
+export function listComments(filter: {
+  itemId?: number;
+  q?: string;
+  limit: number;
+  offset: number;
+}): { total: number; comments: CommentRecord[] } {
+  const db = getDb();
+  const conditions: string[] = [];
+  const params: (number | string)[] = [];
+  if (filter.itemId !== undefined) {
+    conditions.push('c.item_id = ?');
+    params.push(filter.itemId);
+  }
+  if (filter.q) {
+    conditions.push('(c.text LIKE ? OR c.author LIKE ?)');
+    params.push(`%${filter.q}%`, `%${filter.q}%`);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  const rows = db
+    .prepare(
+      `SELECT c.*, i.title AS item_title FROM item_comment c
+       LEFT JOIN content_item i ON i.id = c.item_id
+       ${where}
+       ORDER BY COALESCE(c.published_at, c.first_seen_at) DESC, c.id DESC
+       LIMIT ? OFFSET ?`,
+    )
+    .all(...params, filter.limit, filter.offset) as unknown as CommentRow[];
+
+  const total = Number(
+    (db.prepare(`SELECT COUNT(*) AS n FROM item_comment c ${where}`).get(...params) as { n: number }).n,
+  );
+  return { total, comments: rows.map(mapComment) };
+}
+
+export function commentStats(sinceIso: string): InteractionSummary['comments'] {
+  const db = getDb();
+  const total = Number((db.prepare('SELECT COUNT(*) AS n FROM item_comment').get() as { n: number }).n);
+  const today = Number(
+    (db.prepare('SELECT COUNT(*) AS n FROM item_comment WHERE first_seen_at >= ?').get(sinceIso) as { n: number }).n,
+  );
+  const last = db.prepare('SELECT MAX(first_seen_at) AS ts FROM item_comment').get() as { ts: string | null };
+  return { total, today, lastSeenAt: last.ts };
+}
+
+export interface DmInput {
+  messageId: string;
+  conversationId: string;
+  peerName: string;
+  direction: 'in' | 'out' | 'unknown';
+  text: string;
+  sentAt: string | null;
+}
+
+/** 返回 true 表示这条私信是第一次入库 */
+export function upsertDm(input: DmInput): boolean {
+  const db = getDb();
+  const now = nowIso();
+  const existing = db
+    .prepare("SELECT id FROM dm_message WHERE platform = 'douyin' AND message_id = ?")
+    .get(input.messageId) as { id: number } | undefined;
+
+  if (existing) {
+    db.prepare(
+      `UPDATE dm_message SET text = ?, peer_name = CASE WHEN ? != '' THEN ? ELSE peer_name END,
+       conversation_id = CASE WHEN ? != '' THEN ? ELSE conversation_id END WHERE id = ?`,
+    ).run(input.text, input.peerName, input.peerName, input.conversationId, input.conversationId, existing.id);
+    return false;
+  }
+
+  db.prepare(
+    `INSERT INTO dm_message (platform, message_id, conversation_id, peer_name, direction, text, sent_at, first_seen_at)
+     VALUES ('douyin', ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(input.messageId, input.conversationId, input.peerName, input.direction, input.text, input.sentAt, now);
+  return true;
+}
+
+interface DmRow {
+  id: number;
+  message_id: string;
+  conversation_id: string;
+  peer_name: string;
+  direction: string;
+  text: string;
+  sent_at: string | null;
+  first_seen_at: string;
+}
+
+function mapDm(row: DmRow): DmRecord {
+  const direction = row.direction === 'in' || row.direction === 'out' ? row.direction : 'unknown';
+  return {
+    id: row.id,
+    messageId: row.message_id,
+    conversationId: row.conversation_id,
+    peerName: row.peer_name,
+    direction,
+    text: row.text,
+    sentAt: row.sent_at,
+    firstSeenAt: row.first_seen_at,
+  };
+}
+
+export function listDms(filter: { limit: number; offset: number }): { total: number; messages: DmRecord[] } {
+  const db = getDb();
+  const rows = db
+    .prepare('SELECT * FROM dm_message ORDER BY COALESCE(sent_at, first_seen_at) DESC, id DESC LIMIT ? OFFSET ?')
+    .all(filter.limit, filter.offset) as unknown as DmRow[];
+  const total = Number((db.prepare('SELECT COUNT(*) AS n FROM dm_message').get() as { n: number }).n);
+  return { total, messages: rows.map(mapDm) };
+}
+
+export function dmStats(sinceIso: string): InteractionSummary['dms'] {
+  const db = getDb();
+  const total = Number((db.prepare('SELECT COUNT(*) AS n FROM dm_message').get() as { n: number }).n);
+  const today = Number(
+    (db.prepare('SELECT COUNT(*) AS n FROM dm_message WHERE first_seen_at >= ?').get(sinceIso) as { n: number }).n,
+  );
+  const last = db.prepare('SELECT MAX(first_seen_at) AS ts FROM dm_message').get() as { ts: string | null };
+  return { total, today, lastSeenAt: last.ts };
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  getStatsOverview, getMethodCards, listGenerations, listItems, getHotWords, artifactUrl, suggestByAi,
-  type GenerationSummary, type AiSuggestion,
+  getStatsOverview, getMethodCards, listGenerations, listItems, getHotWords, artifactUrl, suggestByAi, getHotEvents,
+  type GenerationSummary, type AiSuggestion, type HotEvent,
 } from '../lib/hub';
 
 /* 创作首页（真数据）
@@ -36,6 +36,12 @@ type Props = {
 
 export function Home({ onGoAnalysis, onGoGenerate, onGoScripts, onGoCollection, onOpenItem, onGenerateTopic, onFindSimilar, onGoSettings }: Props) {
   const [poolTab, setPoolTab] = useState<'all' | 'analyzed' | 'pending' | 'viral'>('all');
+  /** 左侧内容源：爆款视频池 / 热点新闻（用户自己选从哪儿开始） */
+  const [feed, setFeed] = useState<'video' | 'hot'>('video');
+  const [hotEvents, setHotEvents] = useState<HotEvent[]>([]);
+  const [hotState, setHotState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [hotStale, setHotStale] = useState(false);
+  const [hotError, setHotError] = useState('');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [cardCount, setCardCount] = useState<number | null>(null);
   const [gens, setGens] = useState<GenerationSummary[]>([]);
@@ -50,6 +56,23 @@ export function Home({ onGoAnalysis, onGoGenerate, onGoScripts, onGoCollection, 
   const [aiError, setAiError] = useState<string | null>(null);
   const [pickedTopic, setPickedTopic] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // 热点事件（AIHOT 榜单）：不先抓视频也能从「现在发生什么」开始写
+  const loadHot = async (refresh = false) => {
+    if (!refresh || !hotEvents.length) setHotState('loading');
+    setHotError('');
+    try {
+      const result = await getHotEvents(8, refresh);
+      setHotEvents(result.items ?? []);
+      setHotStale(Boolean(result.stale));
+      setHotState('ready');
+    } catch (e) {
+      setHotError(e instanceof Error ? e.message : String(e));
+      setHotState('error');
+    }
+  };
+
+  useEffect(() => { void loadHot(); }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +102,18 @@ export function Home({ onGoAnalysis, onGoGenerate, onGoScripts, onGoCollection, 
 
   const compact = (n: number) => (n >= 10000 ? (n / 10000).toFixed(1) + ' 万' : String(n));
 
+  // 热点卡片的「多久之前」：AIHOT 给的是 ISO 时间
+  const relTime = (iso: string) => {
+    const t = new Date(iso).getTime();
+    if (!Number.isFinite(t)) return '';
+    const minutes = Math.round((Date.now() - t) / 60000);
+    if (minutes < 1) return '刚刚';
+    if (minutes < 60) return `${minutes} 分钟前`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} 小时前`;
+    return `${Math.round(hours / 24)} 天前`;
+  };
+
   // 热词 → 一句完整的话（用户不用自己把词拼成话题）
   const topicIdeas = (hot?.words ?? []).slice(0, 3).map((w, i) => {
     const lines = [
@@ -107,7 +142,11 @@ export function Home({ onGoAnalysis, onGoGenerate, onGoScripts, onGoCollection, 
     setAiPlan(null);
     setPickedTopic(null);
     try {
-      const plan = await suggestByAi(text, (hot?.words ?? []).map((w) => w.word).slice(0, 16));
+      const plan = await suggestByAi(
+        text,
+        (hot?.words ?? []).map((w) => w.word).slice(0, 16),
+        hotEvents.slice(0, 6).map((ev) => ev.title),
+      );
       setAiPlan(plan);
       setPickedTopic(plan.topics[0]?.title ?? null);
     } catch (e) {
@@ -206,6 +245,30 @@ export function Home({ onGoAnalysis, onGoGenerate, onGoScripts, onGoCollection, 
                   </button>
                 ))}
               </div>
+              {hotEvents.length > 0 && (
+                <>
+                  <p className="mt-2 px-1 text-[10.5px] text-white/40">今天 AI 圈的热点（点一下当话题）</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {hotEvents.slice(0, 3).map((ev) => (
+                      <li key={ev.id}>
+                        <button
+                          type="button"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            setIntent(ev.title);
+                            setSuggestOpen(false);
+                            setStepOpen(true);
+                            void runSuggest(ev.title);
+                          }}
+                          className="w-full truncate rounded px-1.5 py-1 text-left text-[12px] leading-5 text-white/75 transition hover:bg-white/[0.06] hover:text-white"
+                        >
+                          {ev.title}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {topicIdeas.length > 0 && (
                 <>
                   <p className="mt-2 px-1 text-[10.5px] text-white/40">或者直接用一句完整的话</p>
@@ -353,34 +416,83 @@ export function Home({ onGoAnalysis, onGoGenerate, onGoScripts, onGoCollection, 
       {error && <p className="text-[12.5px] text-amber-400">{error}</p>}
 
       {/* 左：爆款视频池（自动滚动两行）；右：数据统计 + 任务与消息 */}
-      <div className="grid items-stretch gap-3 lg:grid-cols-[minmax(0,1fr)_332px]">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_332px]">
         <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
-            <div className="flex flex-wrap items-baseline gap-3">
-              <h2 className="text-[13px] font-medium text-white">爆款视频池</h2>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* 内容源开关：从左边的爆款视频池滑到热点新闻，用户自己选从哪儿开始 */}
+              <div role="tablist" aria-label="内容源" className="relative inline-flex items-center rounded-full border border-white/12 bg-white/[0.06] p-0.5">
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0.5 left-0.5 top-0.5 w-[calc(50%-2px)] rounded-full bg-white/15 transition-transform duration-200"
+                  style={{ transform: feed === 'hot' ? 'translateX(100%)' : 'translateX(0)' }}
+                />
+                {([['video', '爆款视频'], ['hot', '热点新闻']] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={feed === key}
+                    onClick={() => setFeed(key)}
+                    className={`relative z-10 rounded-full px-2.5 py-0.5 text-[11.5px] transition ${feed === key ? 'text-white' : 'text-white/45 hover:text-white/80'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <span className="text-[10.5px] text-white/35">
-                已采集 {overview?.items ?? '—'} 条 · 卡片自动滚动，悬停暂停
+                {feed === 'video'
+                  ? `已采集 ${overview?.items ?? '—'} 条 · 卡片自动滚动，悬停暂停`
+                  : hotStale
+                    ? 'AIHOT 榜单 · 当前显示上次缓存'
+                    : 'AIHOT 榜单 · 多信源合并，约 10 分钟更新'}
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              {([
-                ['all', '全部'],
-                ['analyzed', '已拆解'],
-                ['pending', '待拆解'],
-                ['viral', '按点赞'],
-              ] as const).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setPoolTab(k)}
-                  className={`rounded border px-2 py-0.5 text-[11px] transition ${poolTab === k ? 'border-white/40 bg-white/15 text-white' : 'border-white/10 text-white/45 hover:text-white/80'}`}
-                >
-                  {label}
-                </button>
-              ))}
-              <button type="button" className="ml-1 text-[11.5px] text-white/45 hover:text-white" onClick={onGoCollection}>抓取管理</button>
+              {feed === 'video' ? (
+                <>
+                  {([
+                    ['all', '全部'],
+                    ['analyzed', '已拆解'],
+                    ['pending', '待拆解'],
+                    ['viral', '按点赞'],
+                  ] as const).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setPoolTab(k)}
+                      className={`rounded border px-2 py-0.5 text-[11px] transition ${poolTab === k ? 'border-white/40 bg-white/15 text-white' : 'border-white/10 text-white/45 hover:text-white/80'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  <button type="button" className="ml-1 text-[11.5px] text-white/45 hover:text-white" onClick={onGoCollection}>抓取管理</button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void loadHot(true)}
+                    disabled={hotState === 'loading'}
+                    className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-white/45 transition hover:text-white/80 disabled:opacity-40"
+                  >
+                    {hotState === 'loading' ? '取数中…' : '刷新'}
+                  </button>
+                  <a
+                    href="https://aihot.news"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[11px] text-white/40 hover:text-white"
+                  >
+                    来源 AIHOT ↗
+                  </a>
+                </>
+              )}
             </div>
           </div>
+          {/* 视频池始终占着位置（切到热点时只是隐藏），热点新闻套在同一块画幅里，面板不会越切越长 */}
+          <div className={`relative ${pool.length ? '' : 'min-h-[420px]'}`}>
+          <div className={feed === 'video' ? '' : 'invisible'} aria-hidden={feed !== 'video'}>
           {!pool.length && <p className="px-3 py-6 text-[12px] text-white/40">还没有采集到作品，去「抓取管理」加一个账号。</p>}
           {[
             { items: poolRows[0], reverse: false, duration: '52s' },
@@ -428,6 +540,84 @@ export function Home({ onGoAnalysis, onGoGenerate, onGoScripts, onGoCollection, 
               ))}
             </div>
           ))}
+          </div>
+          {feed === 'hot' && (
+            <div className="absolute inset-0 flex flex-col">
+              {hotState === 'loading' && !hotEvents.length && (
+                <p className="px-3 py-6 text-[12px] text-white/40">正在取 AIHOT 热点榜…</p>
+              )}
+
+              {hotState === 'error' && (
+                <div className="px-3 py-6">
+                  <p className="text-[12px] text-amber-400">热点没取到：{hotError}</p>
+                  <p className="mt-1 text-[11px] leading-4 text-white/40">
+                    热点来自 AIHOT 公开接口，断网或对方限流时会取不到；爆款视频池不受影响。
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadHot(true)}
+                    className="mt-2 rounded border border-white/15 px-2 py-0.5 text-[11px] text-white/70 transition hover:border-white/40 hover:text-white"
+                  >
+                    重试
+                  </button>
+                </div>
+              )}
+
+              {hotEvents.length > 0 && (
+                <>
+                  <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1.5 py-1.5">
+                    {hotEvents.map((ev) => (
+                      <li key={ev.id}>
+                        <div className="flex items-start gap-2 rounded-lg px-1.5 py-1.5 transition hover:bg-white/[0.06]">
+                          <span className={`mt-0.5 w-4 shrink-0 text-center text-[11px] tabular-nums ${ev.rank <= 3 ? 'text-amber-300' : 'text-white/30'}`}>
+                            {ev.rank}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => onGenerateTopic?.(ev.title)}
+                              title="按这条热点写一版"
+                              className="block w-full text-left text-[12.5px] leading-5 text-white/85 transition hover:text-white"
+                            >
+                              {ev.title}
+                            </button>
+                            {ev.summary && (
+                              <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-4 text-white/40">{ev.summary}</p>
+                            )}
+                            <p className="mt-1 flex items-center gap-1.5 text-[10px] text-white/30">
+                              <span>{ev.sourceCount ? `${ev.sourceCount} 家媒体` : ev.sourceName || 'AIHOT'}</span>
+                              {ev.latestAt && <span>· {relTime(ev.latestAt)}</span>}
+                              {(ev.storyUrl || ev.originalUrl) && (
+                                <a
+                                  href={ev.storyUrl || ev.originalUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="ml-auto text-white/40 hover:text-white"
+                                >
+                                  原文 ↗
+                                </a>
+                              )}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onGenerateTopic?.(ev.title)}
+                            className="shrink-0 self-center rounded border border-white/15 px-1.5 py-0.5 text-[10.5px] text-white/65 transition hover:border-white/40 hover:text-white"
+                          >
+                            写这条
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-auto border-t border-white/10 px-3 py-1.5 text-[10px] text-white/25">
+                    排序与摘要来自 AIHOT 的多信源合并结果，点「写这条」会带着这条热点进生成页。
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+          </div>
         </section>
 
         <aside className="flex min-w-0 flex-col gap-3">

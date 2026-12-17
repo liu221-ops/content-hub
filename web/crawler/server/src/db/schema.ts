@@ -96,6 +96,36 @@ CREATE TABLE IF NOT EXISTS llm_usage (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS item_comment (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id INTEGER NOT NULL,
+  platform TEXT NOT NULL DEFAULT 'douyin',
+  comment_id TEXT NOT NULL,
+  parent_id TEXT,
+  author TEXT NOT NULL DEFAULT '',
+  author_id TEXT,
+  text TEXT NOT NULL DEFAULT '',
+  like_count INTEGER,
+  reply_count INTEGER,
+  published_at TEXT,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  UNIQUE(platform, comment_id)
+);
+
+CREATE TABLE IF NOT EXISTS dm_message (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  platform TEXT NOT NULL DEFAULT 'douyin',
+  message_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL DEFAULT '',
+  peer_name TEXT NOT NULL DEFAULT '',
+  direction TEXT NOT NULL DEFAULT 'unknown',
+  text TEXT NOT NULL DEFAULT '',
+  sent_at TEXT,
+  first_seen_at TEXT NOT NULL,
+  UNIQUE(platform, message_id)
+);
+
 CREATE TABLE IF NOT EXISTS analysis_run (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   item_id INTEGER NOT NULL,
@@ -130,6 +160,10 @@ CREATE INDEX IF NOT EXISTS idx_artifact_item ON artifact(item_id);
 CREATE INDEX IF NOT EXISTS idx_llm_usage_role ON llm_usage(role, created_at);
 CREATE INDEX IF NOT EXISTS idx_analysis_run_item ON analysis_run(item_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_analysis_report_item ON analysis_report(item_id, version);
+CREATE INDEX IF NOT EXISTS idx_comment_item ON item_comment(item_id, like_count DESC);
+CREATE INDEX IF NOT EXISTS idx_comment_seen ON item_comment(first_seen_at);
+CREATE INDEX IF NOT EXISTS idx_dm_seen ON dm_message(first_seen_at);
+CREATE INDEX IF NOT EXISTS idx_dm_conversation ON dm_message(conversation_id, sent_at);
 `;
 
 export function applySchema(db: DatabaseSync): void {

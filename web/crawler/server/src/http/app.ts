@@ -13,6 +13,7 @@ import { registerChrome } from './routes/chrome';
 import { registerCollect } from './routes/collect';
 import { registerEnv } from './routes/env';
 import { registerHealth } from './routes/health';
+import { registerInteractions } from './routes/interactions';
 import { registerItems } from './routes/items';
 import { registerLlm } from './routes/llm';
 import { registerMedia } from './routes/media';
@@ -41,6 +42,7 @@ export async function createApp(): Promise<FastifyInstance> {
   registerCollect(app);
   registerEnv(app);
   registerItems(app);
+  registerInteractions(app);
   registerMedia(app);
   registerMonitoring(app);
   registerAnalysis(app);

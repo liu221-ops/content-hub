@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { AccountProfile, Profile } from '../data/entities';
+import type { AccountBinding, AccountProfile, Profile } from '../data/entities';
 import { FACTOR_META } from '../lib/score';
 import { HubSettings } from '../components/HubSettings';
-import { getAiStatus, testAi } from '../lib/hub';
+import {
+  getAiStatus, testAi, getMcpStatus, type McpStatus,
+  getChromeStatus, openChromeLogin, getSelfAccount, addAccount, collectAccount, listAccounts,
+} from '../lib/hub';
 import { accentOptions, themeOptions } from '../lib/theme';
 import type { AccentKey, ThemeMode } from '../lib/theme';
 
@@ -31,9 +34,8 @@ type McpEntry = {
 
 const AI_MCP_KEY = 'contenthub.ai.mcp';
 
-const defaultMcpServers: McpEntry[] = [
-  { id: 'mcp-content-hub', name: 'content-hub', transport: 'stdio', target: 'node ./mcp/content-hub.mjs', enabled: false },
-];
+// 内置 content-hub MCP 已经是真实可用的（见上方卡片），这里不再重复登记同一个服务
+const defaultMcpServers: McpEntry[] = [];
 
 function readStored<T>(key: string, fallback: T): T {
   try {
@@ -58,14 +60,46 @@ export function Settings({ tab, onTabChange, account, profile, themeMode, accent
   const [tag, setTag] = useState('');
   const activeTab = tab;
   const setActiveTab = onTabChange;
-  const [mcpServers, setMcpServers] = useState<McpEntry[]>(() => readStored(AI_MCP_KEY, defaultMcpServers));
+  const [mcpServers, setMcpServers] = useState<McpEntry[]>(() =>
+    // 旧版本往 localStorage 里塞过一条 content-hub 默认项，读出来时顺手丢掉，避免和内置换掉
+    readStored(AI_MCP_KEY, defaultMcpServers).filter((item) => item.name !== 'content-hub' || item.target !== 'node ./mcp/content-hub.mjs'),
+  );
   const [aiNotice, setAiNotice] = useState('');
   const [aiStatus, setAiStatus] = useState<{ configured: boolean; model?: string; baseUrl?: string } | null>(null);
   const [aiTesting, setAiTesting] = useState(false);
   const [aiTestMsg, setAiTestMsg] = useState('');
   const [aiTestOk, setAiTestOk] = useState<boolean | null>(null);
+  const [mcpStatus, setMcpStatus] = useState<McpStatus | null>(null);
   const [density, setDensity] = useState<'comfortable' | 'compact'>(() => window.localStorage.getItem('contenthub.ui.density') === 'compact' ? 'compact' : 'comfortable');
   const [reduceMotion, setReduceMotion] = useState(() => window.localStorage.getItem('contenthub.ui.motion') === 'reduce');
+
+  /* ---------- 我的平台账号：绑定 = 用本机专用 Chrome 的登录态读自己的主页 ---------- */
+  const [selfBusy, setSelfBusy] = useState<null | 'login' | 'bind' | 'monitor'>(null);
+  const [selfMsg, setSelfMsg] = useState('');
+  const [selfOk, setSelfOk] = useState<boolean | null>(null);
+  const [chromeAvailable, setChromeAvailable] = useState<boolean | null>(null);
+  const [monitored, setMonitored] = useState<boolean | null>(null);
+  const douyinBinding = (account.bindings ?? []).find((item) => item.platform === '抖音') ?? null;
+
+  useEffect(() => {
+    if (activeTab !== 'account') return;
+    let alive = true;
+    getChromeStatus()
+      .then((status) => { if (alive) setChromeAvailable(Boolean((status as { available?: boolean } | null)?.available)); })
+      .catch(() => { if (alive) setChromeAvailable(null); });
+    if (!douyinBinding?.secUid) {
+      setMonitored(null);
+      return () => { alive = false; };
+    }
+    listAccounts()
+      .then((rows) => {
+        if (!alive) return;
+        const list = Array.isArray(rows) ? rows as { platformId?: string }[] : [];
+        setMonitored(list.some((row) => row.platformId === douyinBinding.secUid));
+      })
+      .catch(() => { if (alive) setMonitored(null); });
+    return () => { alive = false; };
+  }, [activeTab, douyinBinding?.secUid]);
 
   // AI 接入页：显示当前真正在用的模型（读服务端 llm.json，不在前端存密钥）
   useEffect(() => {
@@ -74,6 +108,9 @@ export function Settings({ tab, onTabChange, account, profile, themeMode, accent
     getAiStatus()
       .then((s) => { if (alive) setAiStatus(s); })
       .catch(() => { if (alive) setAiStatus(null); });
+    getMcpStatus()
+      .then((s) => { if (alive) setMcpStatus(s); })
+      .catch(() => { if (alive) setMcpStatus(null); });
     return () => { alive = false; };
   }, [activeTab]);
 
@@ -105,6 +142,88 @@ export function Settings({ tab, onTabChange, account, profile, themeMode, accent
 
   function updateAccount(patch: Partial<AccountProfile>) {
     onAccountChange({ ...account, ...patch });
+  }
+
+  async function openMyLogin() {
+    setSelfBusy('login');
+    setSelfMsg('');
+    setSelfOk(null);
+    try {
+      await openChromeLogin();
+      setSelfOk(true);
+      setSelfMsg('已打开专用 Chrome 窗口：扫码登录抖音，完成后回到这里点「检测并绑定」。窗口可能被其他窗口挡住，注意任务栏。');
+    } catch (e) {
+      setSelfOk(false);
+      setSelfMsg(e instanceof Error ? `打开登录窗口失败：${e.message}` : '打开登录窗口失败');
+    } finally {
+      setSelfBusy(null);
+    }
+  }
+
+  async function detectAndBind() {
+    setSelfBusy('bind');
+    setSelfMsg('');
+    setSelfOk(null);
+    try {
+      const self = await getSelfAccount();
+      if (self.error) {
+        setSelfOk(false);
+        setSelfMsg(`读取失败：${self.error}${/ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/i.test(self.error) ? '（这台机器连不上抖音，检查网络或代理）' : ''}`);
+        return;
+      }
+      if (!self.loggedIn) {
+        setSelfOk(false);
+        setSelfMsg(self.blocked
+          ? '抖音弹了验证码/风控页：先在专用 Chrome 窗口里过验证，再回来重试。'
+          : '还没读到登录态：先点「打开登录窗口」扫码，登录完成后回来再点「检测并绑定」。');
+        return;
+      }
+      if (!self.secUid || !self.profileUrl) {
+        setSelfOk(false);
+        setSelfMsg('已登录，但没读到你的主页地址（页面结构变了或被风控）。稍后重试，或把主页链接粘到「采集」页添加。');
+        return;
+      }
+      const rest = (account.bindings ?? []).filter((item) => item.platform !== '抖音');
+      const next: AccountBinding = {
+        platform: '抖音',
+        secUid: self.secUid,
+        nickname: self.nickname ?? '',
+        profileUrl: self.profileUrl,
+        boundAt: new Date().toISOString(),
+      };
+      // 一次写完，避免分两次 patch 时后一次读到旧 account 把 bindings 覆盖掉
+      updateAccount({
+        bindings: [...rest, next],
+        nickname: account.nickname.trim() ? account.nickname : (self.nickname ?? account.nickname),
+      });
+      setSelfOk(true);
+      setSelfMsg(`已绑定「${self.nickname ?? '我的抖音'}」。下一步把我的主页加入监控，就能读到已发布的作品。`);
+    } catch (e) {
+      setSelfOk(false);
+      setSelfMsg(e instanceof Error ? `读取失败：${e.message}` : '读取失败');
+    } finally {
+      setSelfBusy(null);
+    }
+  }
+
+  async function monitorMyAccount() {
+    if (!douyinBinding?.profileUrl) return;
+    setSelfBusy('monitor');
+    setSelfMsg('');
+    setSelfOk(null);
+    try {
+      const row = await addAccount(douyinBinding.profileUrl) as { id?: number } | null;
+      if (!row?.id) throw new Error('采集服务没有返回账号 id');
+      await collectAccount(row.id);
+      setMonitored(true);
+      setSelfOk(true);
+      setSelfMsg(`已把我的主页加入监控并开始采集（账号 #${row.id}）。进度在「采集」页看，作品会进素材库。`);
+    } catch (e) {
+      setSelfOk(false);
+      setSelfMsg(e instanceof Error ? `加入监控失败：${e.message}` : '加入监控失败');
+    } finally {
+      setSelfBusy(null);
+    }
   }
 
   function saveMcpSettings() {
@@ -160,7 +279,27 @@ const plan = await res.json();
 // plan.topics[{title,angle}] / plan.keywords[] / plan.similarQuery / plan.accountHint
 // 当前模型：${aiStatus?.model ?? '（未配置）'}`;
 
-  const aiMcpSnippet = `{\n  "mcpServers": {\n    "content-hub": {\n      "command": "node",\n      "args": ["./mcp/content-hub.mjs"],\n      "env": { "CONTENT_HUB_API": "http://localhost:8787" }\n    }\n  }\n}`;
+  // 客户端配置用真实的绝对路径，避免「./mcp/content-hub.mjs」在别的目录启动时找不到文件
+  const aiMcpSnippet = JSON.stringify({
+    mcpServers: {
+      'content-hub': {
+        command: 'node',
+        args: [mcpStatus?.server.file ?? './mcp/content-hub.mjs'],
+        env: { CONTENT_HUB_API: mcpStatus?.endpoint ?? 'http://localhost:8787' },
+      },
+    },
+  }, null, 2);
+
+  // 给别人部署时用的一段说明：路径不用手填，对方在自己的页面上复制就会是对方机器的路径
+  const aiDeploySnippet = `content-hub 是本地工具，每人一份、各用各的数据：
+1. 克隆仓库：git clone <仓库地址> content-platform
+2. 安装依赖：cd content-platform/web && npm install
+3. 启动：npm run dev（会同时拉起本地采集服务 4780）
+4. 打开 http://localhost:8787 → 设置 → AI 接入
+5. 点「复制客户端配置」，粘到你的 Claude Code / Cursor / Codex MCP 设置里，重启会话
+
+说明：配置里的路径是复制时自动填的，会指向各自机器上的文件；
+把别人的配置照搬过来会因路径不存在启动失败，这是有意的隔离，不用手动改。`;
 
   return <section className="mx-auto max-w-[1240px] space-y-3">
     <nav aria-label="账号设置分区" className="flex flex-wrap justify-end gap-1">
@@ -213,6 +352,77 @@ const plan = await res.json();
                 })}
               </div>
               <p className="mt-2 text-[11px] text-muted">平台选择会作为后续发布与数据接入的默认范围。</p>
+            </div>
+
+            <div className="mt-5 border-t border-line pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[12px] font-medium">我的平台账号</div>
+                <div className="flex items-center gap-2">
+                  {chromeAvailable === false && <span className="text-[11px] text-amber-700">本机没找到 Chrome，登录窗口打不开</span>}
+                  <span className={`rounded-full border px-2 py-0.5 text-[10px] ${douyinBinding ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-line bg-white text-muted'}`}>
+                    {douyinBinding ? `抖音已绑定 · ${douyinBinding.nickname || douyinBinding.secUid}` : '未绑定'}
+                  </span>
+                </div>
+              </div>
+              <p className="mt-1 text-[11px] leading-5 text-muted">
+                绑定用的是你这台机器上专用 Chrome 的登录态，只在本机读取自己的主页，不把登录信息上传到任何地方。
+              </p>
+
+              <div className="mt-3 rounded-md border border-line bg-[#fafafa] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium">
+                    <span>抖音</span>
+                    {douyinBinding && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-normal text-emerald-700">已绑定</span>}
+                    {monitored && <span className="rounded-full border border-line bg-white px-1.5 py-0.5 text-[10px] font-normal text-muted">已在监控列表</span>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" className="btn-secondary h-7 px-2 text-[11px]" disabled={selfBusy !== null} onClick={() => void openMyLogin()}>
+                      {selfBusy === 'login' ? '正在打开…' : '打开登录窗口'}
+                    </button>
+                    <button type="button" className="btn-secondary h-7 px-2 text-[11px]" disabled={selfBusy !== null} onClick={() => void detectAndBind()}>
+                      {selfBusy === 'bind' ? '检测中…' : '检测并绑定'}
+                    </button>
+                    {douyinBinding && (
+                      <button type="button" className="btn-secondary h-7 px-2 text-[11px]" disabled={selfBusy !== null} onClick={() => void monitorMyAccount()}>
+                        {selfBusy === 'monitor' ? '提交中…' : monitored ? '重新采集我的作品' : '加入监控并采集作品'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {douyinBinding && (
+                  <div className="mt-2 space-y-0.5 text-[11px] leading-5 text-muted">
+                    <div>昵称 <span className="text-ink">{douyinBinding.nickname || '—'}</span> · secUid <span className="font-mono text-ink">{douyinBinding.secUid ?? '—'}</span></div>
+                    <div className="break-all">主页 <span className="text-ink">{douyinBinding.profileUrl}</span> · 绑定于 {douyinBinding.boundAt.slice(0, 10)}</div>
+                  </div>
+                )}
+
+                {selfMsg && <p className={`mt-2 text-[11px] leading-5 ${selfOk ? 'text-emerald-700' : 'text-amber-700'}`}>{selfMsg}</p>}
+
+                <div className="mt-2 rounded border border-dashed border-line bg-white px-2.5 py-2 text-[11px] leading-5 text-muted">
+                  绑定后能读：<b className="text-ink">自己发布的作品和公开数据</b>（复用现有采集，作品会进素材库）。<br />
+                  评论：<b className="text-ink">已接入</b>，在「采集」页的互动采集里按作品读取。<br />
+                  私信：<b className="text-ink">试验性接入</b>，只读私信页自己发出的数据，抓不到会给诊断信息。<br />
+                  @ 提及：还没有采集器，不提前承诺。
+                </div>
+              </div>
+
+              <div className="mt-2 space-y-1.5">
+                {[
+                  ['小红书', '作品和评论要开放平台授权（企业号或服务商），本工具还没有授权通道'],
+                  ['B站', '公开作品能通过开放平台接口读，需要自己建应用并申请权限'],
+                  ['公众号', '要公众号 AppID 授权，个人订阅号能拿到的数据很有限'],
+                  ['网页', '公开页面可以直接抓；要登录才能看的内容需要单独的抓取配置'],
+                ].map(([name, desc]) => (
+                  <div key={name} className="flex items-start justify-between gap-3 rounded-md border border-dashed border-line px-2.5 py-2">
+                    <div>
+                      <div className="text-[11.5px] font-medium text-ink">{name}</div>
+                      <div className="text-[11px] leading-4 text-muted">{desc}</div>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-line bg-white px-2 py-0.5 text-[10px] text-muted">未接入</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -325,8 +535,50 @@ const plan = await res.json();
             <div className="section-panel">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="section-heading">MCP 服务</h2>
-                  <p className="mt-1 text-[12px] text-muted">给 Agent 注册本地或远程 MCP 服务；当前只保存配置，不做握手。</p>
+                  <h2 className="section-heading">内置 MCP Server</h2>
+                  <p className="mt-1 text-[12px] text-muted">真实可用：stdio 启动，只连本机接口；工具清单和服务端是同一份定义。</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className={`text-[11px] ${mcpStatus?.server.exists ? 'text-emerald-700' : mcpStatus ? 'text-red-600' : 'text-muted'}`}>
+                    {mcpStatus ? (mcpStatus.server.exists ? '● 已就绪' : '● 文件缺失') : '读取中…'}
+                  </span>
+                  <button className="btn-secondary h-7 px-2 text-[11px]" onClick={() => { void copyText(aiMcpSnippet, ' MCP 配置'); }}>复制客户端配置</button>
+                  <button className="btn-secondary h-7 px-2 text-[11px]" onClick={() => { void copyText(aiDeploySnippet, '部署说明'); }}>复制部署说明</button>
+                </div>
+              </div>
+              {mcpStatus ? (
+                <>
+                  <p className="text-[11.5px] leading-5 text-muted">
+                    启动命令：<span className="break-all text-ink">{mcpStatus.server.command} {mcpStatus.server.args.join(' ')}</span>
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] leading-5 text-muted">
+                    服务地址 {mcpStatus.endpoint} · 监听 {mcpStatus.bindHost} · 非本机访问必须带 token
+                  </p>
+                  <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+                    {mcpStatus.tools.map((tool) => (
+                      <div key={tool.name} className="rounded border border-line bg-[#fafafa] px-2 py-1.5">
+                        <p className="font-mono text-[11.5px] text-ink">{tool.name}</p>
+                        <p className="mt-0.5 text-[11px] leading-4 text-muted">{tool.description}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-[11px] text-muted">
+                    共 {mcpStatus.tools.length} 个工具。把配置粘到 Claude Code / Cursor / Codex 的 MCP 设置里，重启会话后生效。
+                  </p>
+                  <div className="mt-2 rounded-md border border-dashed border-line bg-[#fafafa] px-2.5 py-2 text-[11px] leading-5 text-muted">
+                    这条命令是<b className="text-ink">本机专用</b>的：路径指向你这台机器上的文件，不用手填。别人要用，让他在自己的机器上部署本仓库 → 启动 → 打开这个页面点「复制客户端配置」，路径自动变成他的；把这份配置照搬过去会因路径不存在启动失败，这是有意的隔离。
+                  </div>
+                </>
+              ) : (
+                <p className="text-[12px] text-amber-700">读不到 MCP 状态：确认本地服务在跑（npm run dev / npm run api）。</p>
+              )}
+            </div>
+
+            <div className="section-panel">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="section-heading">其他 MCP 服务</h2>
+                  <p className="mt-1 text-[12px] text-muted">给别家 MCP 服务留的本地记录，只保存到浏览器，不会启动或握手。</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <button className="btn-secondary h-7 px-2 text-[11px]" onClick={saveMcpSettings}>保存</button>
@@ -351,12 +603,12 @@ const plan = await res.json();
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-[11px] text-muted">MCP 握手与工具发现随后端能力补齐。</p>
+              <p className="mt-2 text-[11px] text-muted">内置的 content-hub MCP 见上方卡片，那份是真实可用的。</p>
             </div>
 
             <div className="section-panel">
               <h2 className="section-heading">Agent 接入指南</h2>
-              <p className="mt-1 text-[12px] text-muted">已开放 /api/ai/suggest、/api/ai/test、/api/ai/status；MCP 握手与鉴权随后补上。</p>
+              <p className="mt-1 text-[12px] text-muted">HTTP 接口都是真的；非本机访问必须带 token。MCP 用上方内置服务，工具清单实时读取。</p>
               <div className="mt-4 space-y-4">
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -373,7 +625,7 @@ const plan = await res.json();
                   <pre className="mt-1 overflow-x-auto rounded-md border border-line bg-[#0f141b] p-3 text-[11px] leading-5 text-[#d5deec]"><code>{aiMcpSnippet}</code></pre>
                 </div>
                 <div className="rounded-md border border-dashed border-line bg-[#fafafa] p-3 text-[11px] leading-5 text-muted">
-                  接入步骤：保存模型配置 → 在 Agent 侧填入 HTTP 地址或 MCP 配置 → 调用 /api/ai/suggest 传一句话，拿回选题、相似爆款检索词与目标账号方向。
+                  接入步骤：保存模型配置 → 把内置 MCP 配置粘到 Agent → 让 Agent 先调 suggest_topics 或 list_hot_events 定选题，再用 get_method_cards 挑卡、generate_script 生成，最后 get_generation 回看核查意见。
                 </div>
               </div>
             </div>
@@ -486,20 +738,22 @@ const plan = await res.json();
             <div className="section-panel">
               <div className="mb-4 border-b border-line pb-3">
                 <h2 className="section-heading">通知</h2>
-                <p className="mt-1 text-[12px] text-muted">基础框架预留，接入账号系统后再启用。</p>
+                <p className="mt-1 text-[12px] text-muted">提醒依赖账号数据的来源，状态按「账号资料」里的绑定情况如实显示。</p>
               </div>
               <div className="space-y-2">
-                {[
-                  ['发布提醒', '排期临近时提醒你准备拍摄'],
-                  ['互动提醒', '评论、私信和 @ 我的聚合提醒'],
-                  ['周报摘要', '每周一汇总上周内容表现'],
-                ].map(([title, desc]) => (
+                {([
+                  ['发布提醒', '排期临近时提醒你准备拍摄；应用内提醒还没做，目前看拍摄日历', '待接入', false],
+                  ['互动提醒', douyinBinding
+                    ? `抖音「${douyinBinding.nickname || douyinBinding.secUid}」已绑定：评论和私信都能在「采集」页采到；定时提醒本身还没做（没有推送通道）`
+                    : '先在「账号资料」绑定抖音账号，才能采到评论、私信和 @', douyinBinding ? '数据可采' : '待绑定', Boolean(douyinBinding)],
+                  ['周报摘要', '用采集到的作品数据汇总上周表现；定时生成和推送还没接入，统计要自己点开看', '待接入', false],
+                ] as [string, string, string, boolean][]).map(([title, desc, tag, ready]) => (
                   <div key={title} className="flex items-center justify-between gap-4 rounded-md border border-line bg-[#fafafa] px-3 py-2.5">
                     <div>
                       <div className="text-[12px] font-medium">{title}</div>
-                      <div className="text-[11px] text-muted">{desc}</div>
+                      <div className="text-[11px] leading-4 text-muted">{desc}</div>
                     </div>
-                    <span className="shrink-0 rounded-full border border-line bg-white px-2 py-0.5 text-[10px] text-muted">待接入</span>
+                    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${ready ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-line bg-white text-muted'}`}>{tag}</span>
                   </div>
                 ))}
               </div>
@@ -508,14 +762,17 @@ const plan = await res.json();
             <div className="section-panel">
               <div className="mb-4 border-b border-line pb-3">
                 <h2 className="section-heading">安全</h2>
-                <p className="mt-1 text-[12px] text-muted">演示环境没有真实登录，以下为占位入口。</p>
+                <p className="mt-1 text-[12px] text-muted">本工具没有自建账号体系：平台登录态只保存在本机专用 Chrome 的配置目录里，服务只监听本机地址。</p>
+              </div>
+              <div className="mb-2 rounded-md border border-dashed border-line bg-[#fafafa] px-3 py-2.5 text-[11px] leading-5 text-muted">
+                别人用自己机器上的部署，读的是他自己的登录态和采集数据；把配置或数据目录拷给别人，对方也连不上你这台机器上的服务。
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 <button type="button" disabled className="flex items-center justify-between rounded-md border border-line bg-[#fafafa] px-3 py-2.5 text-left text-[12px] text-muted">
-                  <span>修改密码</span><span className="text-[10px]">待接入</span>
+                  <span>修改密码</span><span className="text-[10px]">无账号体系</span>
                 </button>
                 <button type="button" disabled className="flex items-center justify-between rounded-md border border-line bg-[#fafafa] px-3 py-2.5 text-left text-[12px] text-muted">
-                  <span>登录设备</span><span className="text-[10px]">待接入</span>
+                  <span>登录设备</span><span className="text-[10px]">看专用 Chrome</span>
                 </button>
               </div>
             </div>
