@@ -179,12 +179,12 @@ export default function App() {
   ];
 
   return (
-    <div className={`flex min-h-screen ${pageDark ? 'bg-[#10141b]' : 'bg-[#f7f8fa]'}`}>
+    <div className="flex min-h-screen bg-canvas">
       {/* 左侧纵向导航：可在「图标模式 / 完整」之间收起展开 */}
-      <aside className={`sticky top-0 z-50 flex h-screen shrink-0 flex-col border-r ${navCollapsed ? 'w-[60px]' : 'w-[60px] lg:w-[204px]'} ${pageDark ? 'border-white/10 bg-[#0d1117]' : 'border-line bg-white'}`}>
+      <aside className={`sticky top-0 z-50 flex h-screen shrink-0 flex-col border-r ${navCollapsed ? 'w-[60px]' : 'w-[60px] lg:w-[204px]'} ${pageDark ? 'border-white/10 bg-[#0d1117]' : 'border-line bg-card'}`}>
         <div className="flex items-center px-2.5 py-3">
           <button type="button" onClick={() => setPage('today')} className="flex min-w-0 items-center gap-2" aria-label="回到创作首页">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-brand text-[16px] font-bold text-white">✦</span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-brand to-hot text-[16px] font-bold text-white shadow-[0_2px_8px_-2px_rgba(22,119,255,0.55)]">✦</span>
             <span className={`truncate text-[14px] font-semibold tracking-wide ${navLabelClass} ${pageDark ? 'text-white' : 'text-ink'}`}>内容中台</span>
           </button>
         </div>
@@ -204,7 +204,7 @@ export default function App() {
               <span className="w-4 shrink-0 text-center text-[14px]">{item.icon}</span>
               <span className={`truncate ${navLabelClass}`}>{item.label}</span>
               {item.badge ? (
-                <span className={`ml-auto rounded-full px-1.5 text-[10px] ${navLabelClass} ${pageDark ? 'bg-white/10 text-white/60' : 'bg-[#f2f4f7] text-muted'}`}>{item.badge}</span>
+                <span className={`ml-auto rounded-full px-1.5 text-[10px] ${navLabelClass} ${pageDark ? 'bg-white/10 text-white/60' : 'bg-hot/10 text-hot'}`}>{item.badge}</span>
               ) : null}
             </button>
           ))}
@@ -236,7 +236,7 @@ export default function App() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-      <main className={`flex-1 px-4 pb-12 ${page === 'today' ? 'pt-0' : 'pt-6'} sm:px-6 xl:px-8 ${page === 'today' ? (darkMode ? 'bg-[#10141b] text-white' : 'bg-[#f7f8fa] text-ink') : 'bg-[#f7f8fa] text-ink'}`}>
+      <main className={`flex-1 px-4 pb-12 ${page === 'today' ? 'pt-0' : 'pt-6'} sm:px-6 xl:px-8 ${page === 'today' ? (darkMode ? 'bg-canvas text-white' : 'bg-canvas text-ink') : 'bg-canvas text-ink'}`}>
         {page === 'today' && (
           <Home
             onGoAnalysis={() => { setAnalysisItemId(null); setAnalysisQuery(null); setPage('analysis'); }}

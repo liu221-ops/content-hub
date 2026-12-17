@@ -577,12 +577,12 @@ export function Home({ onGoAnalysis, onGoGenerate, onGoScripts, onGoCollection, 
                               type="button"
                               onClick={() => onGenerateTopic?.(ev.title)}
                               title="按这条热点写一版"
-                              className="block w-full text-left text-[12.5px] leading-5 text-white/85 transition hover:text-white"
+                              className="block w-full text-left text-[13.5px] font-semibold leading-[21px] text-white transition hover:text-brand"
                             >
                               {ev.title}
                             </button>
                             {ev.summary && (
-                              <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-4 text-white/40">{ev.summary}</p>
+                              <p className="mt-1 line-clamp-2 text-[11.5px] leading-[18px] text-white/45">{ev.summary}</p>
                             )}
                             <p className="mt-1 flex items-center gap-1.5 text-[10px] text-white/30">
                               <span>{ev.sourceCount ? `${ev.sourceCount} 家媒体` : ev.sourceName || 'AIHOT'}</span>
