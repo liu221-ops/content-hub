@@ -147,16 +147,16 @@ function Fold({ title, meta, tone, defaultOpen = true, children }: {
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className="rounded-md border border-line/70">
+    <section className="overflow-hidden rounded-lg border border-line/70">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-[#fafbfc]"
+        className="flex w-full items-center gap-2 bg-[#f5f6f8] px-2.5 py-2 text-left hover:bg-[#eef1f5]"
       >
         <span className="w-3 shrink-0 text-[10px] text-muted">{open ? '▾' : '▸'}</span>
-        <span className={`text-[13px] font-medium ${tone === 'amber' ? 'text-amber-700' : ''}`}>{title}</span>
-        {meta && <span className="ml-auto shrink-0 text-[11px] text-muted">{meta}</span>}
+        <span className={`text-[14px] font-semibold text-ink ${tone === 'amber' ? 'text-amber-700' : ''}`}>{title}</span>
+        {meta && <span className="ml-auto shrink-0 text-[11.5px] text-muted">{meta}</span>}
       </button>
       {open && <div className="border-t border-line/60 px-2.5 py-2">{children}</div>}
     </section>
@@ -170,24 +170,22 @@ function Block({ title, tone, items, text, defaultOpen = true }: {
   const hasItems = Array.isArray(items) && items.length > 0;
   if (!hasItems && !text) return null;
   return (
-    <section className="rounded-md border border-line/70">
+    <section className="overflow-hidden rounded-lg border border-line/70">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-[#fafbfc]"
+        className="flex w-full items-center gap-2 bg-[#f5f6f8] px-2.5 py-2 text-left hover:bg-[#eef1f5]"
       >
         <span className="w-3 shrink-0 text-[10px] text-muted">{open ? '▾' : '▸'}</span>
-        <span className={`text-[13px] font-medium ${tone === 'amber' ? 'text-amber-700' : ''}`}>{title}</span>
-        {hasItems && <span className="ml-auto shrink-0 text-[11px] text-muted">{items!.length} 条</span>}
+        <span className={`text-[14px] font-semibold text-ink ${tone === 'amber' ? 'text-amber-700' : ''}`}>{title}</span>
+        {hasItems && <span className="ml-auto shrink-0 text-[11.5px] text-muted">{items!.length} 条</span>}
       </button>
       {open && (
         <div className="border-t border-line/60 px-2.5 py-2">
-          {text && <p className="text-[12.5px] leading-6 text-ink/85">{text}</p>}
+          {text && <p className="text-[13px] leading-[22px] text-ink/80">{text}</p>}
           {hasItems && (
-            <ul className="list-disc space-y-1 pl-4 text-[12.5px] leading-6 text-ink/85">
-              {items!.map((t, i) => <li key={i}>{t}</li>)}
-            </ul>
+            <ul className="list-disc space-y-1.5 pl-4 text-[13px] leading-[22px] text-ink/80">{items!.map((t, i) => <li key={i}>{t}</li>)}</ul>
           )}
         </div>
       )}

@@ -9,13 +9,18 @@ body,
 }
 
 :root {
-  --brand: 93 127 255;
-  --brand-soft: 125 160 255;
+  /* 品牌蓝（抖音网页端的蓝），主操作/导航/链接都走它 */
+  --brand: 22 119 255;
+  --brand-soft: 96 165 250;
+  /* 抖音红：只做强调，热点、徽标、警示 */
+  --hot: 254 44 85;
   /* 浅色主题的语义色 */
-  --ink: 17 17 17;
-  --muted: 107 114 128;
-  --line: 238 238 238;
-  --card: 250 250 250;
+  --ink: 22 24 28;
+  --muted: 108 116 128;
+  --line: 226 230 237;
+  --card: 255 255 255;
+  /* 页面底色：比卡片深一档，卡片才有层次 */
+  --canvas: 232 236 243;
 }
 
 html {
@@ -75,6 +80,7 @@ html[data-density='compact'] .section-panel {
   --muted: 142 154 171;
   --line: 42 51 64;
   --card: 27 34 44;
+  --canvas: 15 19 26;
 }
 
 /* 深色主题下把常用浅色工具类统一映射到深色表面，避免逐页改样式 */
@@ -109,10 +115,14 @@ html[data-density='compact'] .section-panel {
 [data-theme='dark'] .text-blue-700 { color: #a9c0ff; }
 [data-theme='dark'] .text-emerald-700 { color: #86e0bd; }
 [data-theme='dark'] .text-amber-700 { color: #f5cf8a; }
-[data-theme='dark'] .input { color: #e8edf4; }
+[data-theme='dark'] .input { color: #e8edf4; background-color: #171d26; }
 [data-theme='dark'] .input::placeholder { color: #667487; }
 [data-theme='dark'] .hover\:bg-gray-50:hover { background-color: #212a35; }
 [data-theme='dark'] .hover\:bg-\[\#f2f4f7\]:hover { background-color: #212a35; }
+[data-theme='dark'] .hover\:bg-\[\#eef1f5\]:hover { background-color: #2a3340; }
+/* 深色下首页的半透明白卡改成实体卡片色：否则叠在深底上几乎看不见，整页会显得一片死黑 */
+[data-theme='dark'] .home-scope .bg-white\/\[0\.04\] { background-color: #1b222c; }
+[data-theme='dark'] .home-scope .bg-white\/\[0\.06\] { background-color: #222b38; }
 [data-theme='dark'] .hover\:bg-\[\#fafafa\]:hover { background-color: #212a35; }
 [data-theme='dark'] .hover\:border-gray-300:hover { border-color: #3a465a; }
 [data-theme='dark'] .hover\:bg-white:hover { background-color: #1b222c; }
@@ -121,12 +131,29 @@ html[data-density='compact'] .section-panel {
 
 /* 浅色主题 */
 [data-theme='light'] body {
-  background: #f7f8fa;
+  background: rgb(var(--canvas));
 }
 
 /* 创作首页按深色设计的，浅色主题下把白字 / 白描边 / 半透明白底映射回深色系 */
 [data-theme='light'] .home-scope .text-white { color: #111827; }
-[data-theme='light'] .home-scope [class*='text-white/'] { color: rgba(17, 24, 39, 0.62); }
+/* 半透明白字按不透明度分级映射：一刀切会把标题和正文压成同一个灰，读起来没有层次 */
+[data-theme='light'] .home-scope .text-white\/90,
+[data-theme='light'] .home-scope .text-white\/85,
+[data-theme='light'] .home-scope .text-white\/80 { color: rgba(17, 24, 39, 0.92); }
+[data-theme='light'] .home-scope .text-white\/75,
+[data-theme='light'] .home-scope .text-white\/70 { color: rgba(17, 24, 39, 0.8); }
+[data-theme='light'] .home-scope .text-white\/65,
+[data-theme='light'] .home-scope .text-white\/60,
+[data-theme='light'] .home-scope .text-white\/55,
+[data-theme='light'] .home-scope .text-white\/50 { color: rgba(17, 24, 39, 0.68); }
+[data-theme='light'] .home-scope .text-white\/45,
+[data-theme='light'] .home-scope .text-white\/40,
+[data-theme='light'] .home-scope .text-white\/35 { color: rgba(17, 24, 39, 0.54); }
+[data-theme='light'] .home-scope .text-white\/30,
+[data-theme='light'] .home-scope .text-white\/25,
+[data-theme='light'] .home-scope .text-white\/20 { color: rgba(17, 24, 39, 0.4); }
+[data-theme='light'] .home-scope .hover\:text-white:hover { color: #111827; }
+[data-theme='light'] .home-scope .hover\:text-white\/80:hover { color: rgba(17, 24, 39, 0.85); }
 [data-theme='light'] .home-scope [class*='border-white/'] { border-color: rgba(17, 24, 39, 0.12); }
 [data-theme='light'] .home-scope .bg-white\/\[0\.03\],
 [data-theme='light'] .home-scope .bg-white\/\[0\.04\],
@@ -148,13 +175,13 @@ html[data-density='compact'] .section-panel {
   .side-nav { @apply flex items-center gap-3 rounded-[9px] px-3 py-2.5 text-left text-[#a8b1bf] hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-35; }
   .side-active { @apply bg-[#303847] font-medium text-white hover:bg-[#303847]; }
   .side-icon { @apply inline-flex w-5 justify-center text-[16px]; }
-  .nav-item { @apply rounded-md px-3 py-1.5 text-muted hover:bg-gray-50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40; }
+  .nav-item { @apply rounded-lg px-3 py-1.5 text-muted hover:bg-[#f2f4f7] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40; }
   .nav-active { @apply bg-brand/10 font-medium text-brand hover:bg-brand/10 hover:text-brand; }
-  .btn-primary { @apply rounded-md border border-brand bg-brand px-3 py-1.5 text-[12px] font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45; }
-  .btn-secondary { @apply rounded-md border border-line bg-white px-3 py-1.5 text-[12px] text-ink hover:border-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-45; }
-  .input { @apply rounded-md border border-line bg-white px-2.5 text-[12px] outline-none focus:border-brand; }
-  .section-panel { @apply rounded-md border border-line bg-white p-4 sm:p-5; }
-  .section-heading { @apply text-[16px] font-semibold; }
+  .btn-primary { @apply rounded-lg border border-brand bg-brand px-3 py-1.5 text-[12px] font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45; }
+  .btn-secondary { @apply rounded-lg border border-line bg-card px-3 py-1.5 text-[12px] text-ink hover:border-gray-300 hover:bg-[#f2f4f7] disabled:cursor-not-allowed disabled:opacity-45; }
+  .input { @apply rounded-lg border border-line bg-[#f5f7fa] px-2.5 text-[12px] outline-none focus:border-brand focus:bg-card focus:ring-2 focus:ring-brand/15; }
+  .section-panel { @apply rounded-[14px] border border-line bg-card p-4 shadow-[0_1px_3px_rgba(16,24,40,0.06),0_14px_34px_-24px_rgba(16,24,40,0.5)] sm:p-5; }
+  .section-heading { @apply text-[16px] font-semibold tracking-tight; }
 }
 
 .num {

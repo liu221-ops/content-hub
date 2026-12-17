@@ -8,10 +8,10 @@ export const themeOptions: { key: ThemeMode; label: string; desc: string; icon: 
 ];
 
 export const accentOptions: { key: AccentKey; label: string; rgb: string; softRgb: string; swatch: string }[] = [
-  { key: 'blue', label: '品牌蓝', rgb: '93 127 255', softRgb: '125 160 255', swatch: '#5d7fff' },
+  { key: 'blue', label: '品牌蓝', rgb: '22 119 255', softRgb: '96 165 250', swatch: '#1677ff' },
   { key: 'violet', label: '创意紫', rgb: '139 92 246', softRgb: '167 139 250', swatch: '#8b5cf6' },
-  { key: 'teal', label: '青绿', rgb: '13 148 136', softRgb: '45 212 191', swatch: '#0d9488' },
-  { key: 'orange', label: '活力橙', rgb: '234 88 12', softRgb: '251 146 60', swatch: '#ea580c' },
+  { key: 'teal', label: '青蓝', rgb: '6 182 212', softRgb: '34 211 238', swatch: '#06b6d4' },
+  { key: 'orange', label: '抖音红', rgb: '254 44 85', softRgb: '251 113 133', swatch: '#fe2c55' },
 ];
 
 const MODE_KEY = 'content-hub-theme-mode';

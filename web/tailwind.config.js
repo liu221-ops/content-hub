@@ -10,7 +10,11 @@ export default {
         line: 'rgb(var(--line) / <alpha-value>)',
         brand: 'rgb(var(--brand) / <alpha-value>)',
         'brand-soft': 'rgb(var(--brand-soft) / <alpha-value>)',
+        // 强调色（抖音红），只用于热点、徽标、警示，主操作仍走蓝色
+        hot: 'rgb(var(--hot) / <alpha-value>)',
         card: 'rgb(var(--card) / <alpha-value>)',
+        // 页面底色，比卡片深一档，卡片才能浮起来
+        canvas: 'rgb(var(--canvas) / <alpha-value>)',
       },
       fontFamily: {
         sans: ['-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif'],
